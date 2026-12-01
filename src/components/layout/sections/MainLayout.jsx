@@ -6,6 +6,7 @@ import Tab from "../../common/Tab";
 import Icon from "../../common/Icon";
 import Table from "../../common/Table";
 import Modal from "../../common/Modal";
+import Skeleton from "../../common/Skeleton";
 import FormBuilder from "../../forms/FormBuilder";
 import FilterForm from "../../forms/sections/FilterForm";
 import { showToast } from "../../common/Toast";
@@ -417,6 +418,35 @@ export const useTableState = ({
     };
 };
 
+// Modal Form Skeleton loader for Add/Edit modals (shown during submission)
+const ModalFormSkeleton = React.memo(({ cols = "1", fieldCount = 4 }) => {
+    const isTwoCol = String(cols) === "2" || cols === 2;
+    const count = isTwoCol
+        ? Math.max(6, fieldCount || 6)
+        : Math.min(Math.max(3, fieldCount || 3), 6);
+
+    return (
+        <div className="w-full flex flex-col gap-16 py-10" style={{ minHeight: "260px" }}>
+            <div className={`grid ${isTwoCol ? "grid-cols-2 gap-16" : "grid-cols-1 gap-14"}`}>
+                {Array.from({ length: count }).map((_, idx) => (
+                    <div key={idx} className="flex flex-col gap-6">
+                        <Skeleton width={["30%", "38%", "26%", "34%", "42%"][idx % 5]} height="14px" borderRadius="4px" />
+                        <Skeleton
+                            width="100%"
+                            height={isTwoCol && (idx === 4 || idx === 5) ? "90px" : "42px"}
+                            borderRadius="6px"
+                        />
+                    </div>
+                ))}
+            </div>
+            <div className="flex justify-center mt-14">
+                <Skeleton width="150px" height="40px" borderRadius="6px" />
+            </div>
+        </div>
+    );
+});
+ModalFormSkeleton.displayName = "ModalFormSkeleton";
+
 /**
  * Enhanced Generic MainLayout with integrated CRUD, Reviews, Table, Modal & FilterForm
  */
@@ -536,6 +566,17 @@ const MainLayout = React.memo(({
     const isModalOpen = controlledIsModalOpen !== undefined ? controlledIsModalOpen : internalIsModalOpen;
     const editingItem = controlledEditingItem !== undefined ? controlledEditingItem : internalEditingItem;
 
+    // Modal vendor tracking state for dynamic scoping
+    const [modalSelectedVendor, setModalSelectedVendor] = React.useState("");
+
+    // Modal form submitting state (shows skeleton during save/update)
+    const [isFormSubmitting, setIsFormSubmitting] = React.useState(false);
+
+    const handleLeadVendorChange = React.useCallback((vendor) => {
+        const nextVal = typeof vendor === "object" ? (vendor?.value || vendor?._id || vendor?.id || vendor?.target?.value) : vendor;
+        setModalSelectedVendor(nextVal ? String(nextVal).trim() : "");
+    }, []);
+
     // Current user and roles context
     const { role: currentRole, user: currentUser, isAdmin } = useCurrentUser();
     const { roles, getRoles, fetchRoles: fetchRolesList } = useRoles();
@@ -560,65 +601,13 @@ const MainLayout = React.memo(({
         );
     }, [currentRole, currentUser, isAdmin]);
 
-    // Dynamic product options for Leads with creator scoping
-    React.useEffect(() => {
-        if (entityName === "Lead" || entityName === "Leads") {
-            const params = { limit: 100, isDeleted: false };
-            if (!isPrivilegedUser) {
-                const uId = currentUser?._id || currentUser?.id || currentUser?.userId;
-                if (uId) {
-                    params.userId = uId;
-                    params.createdBy = uId;
-                }
-            }
-            getLeadProducts?.(params);
-        }
-    }, [entityName, getLeadProducts, isPrivilegedUser, currentUser]);
-
-    const derivedProductOptions = React.useMemo(() => {
-        if (productOptions && productOptions.length > 0) {
-            return productOptions;
-        }
-        let list = Array.isArray(leadProducts) ? leadProducts : [];
-        list = list.filter((p) => !p.isDeleted);
-
-        if (!isPrivilegedUser) {
-            const currentUserId = String(currentUser?._id || currentUser?.id || currentUser?.userId || "").trim().toLowerCase();
-            const currentUserName = String(currentUser?.fullname || currentUser?.name || "").trim().toLowerCase();
-            const currentUserEmail = String(currentUser?.email || "").trim().toLowerCase();
-            const currentUserMobile = String(currentUser?.mobile || currentUser?.phone || "").trim();
-
-            list = list.filter((p) => {
-                const creator = p.createdBy || p.createdby;
-                if (!creator) return true;
-                const creatorId = String(creator?._id || creator?.id || (typeof creator === "string" ? creator : "")).trim().toLowerCase();
-                const creatorName = String(creator?.fullname || creator?.name || "").trim().toLowerCase();
-                const creatorEmail = String(creator?.email || "").trim().toLowerCase();
-                const creatorMobile = String(creator?.mobile || creator?.phone || "").trim();
-                const creatorRole = String(creator?.role || creator?.rolename || creator?.roleId?.rolename || creator?.roleId?.name || "").trim().toLowerCase();
-
-                if (currentUserId && creatorId === currentUserId) return true;
-                if (currentUserName && creatorName && creatorName === currentUserName) return true;
-                if (currentUserEmail && creatorEmail && creatorEmail === currentUserEmail) return true;
-                if (currentUserMobile && creatorMobile && creatorMobile === currentUserMobile) return true;
-                if (creatorRole === "admin" || creatorRole === "dev_admin" || creatorRole.includes("admin") || creatorName === "admin") return true;
-                return false;
-            });
-        }
-
-        return list.map((p) => ({
-            label: `${p.productName || p.name || p.id} (${p.id || ""})`,
-            value: String(p._id || p.id),
-        }));
-    }, [productOptions, leadProducts, isPrivilegedUser, currentUser]);
-
     // Users hook for Vendor selection (Leads, Products, Categories, Blogs, SEO)
     const { users: systemUsers, getUsers: getSystemUsers } = useUsers();
 
     React.useEffect(() => {
         const scopedEntities = ["Product", "Product Category", "Blog", "Blog Category", "SEO", "Lead", "Leads"];
         if (scopedEntities.includes(entityName)) {
-            getSystemUsers?.({ limit: 100, isDeleted: false });
+            getSystemUsers?.({ limit: "all", isDeleted: false });
         }
     }, [entityName, getSystemUsers]);
 
@@ -640,6 +629,102 @@ const MainLayout = React.memo(({
                 value: String(u._id || u.id),
             }));
     }, [vendorOptions, systemUsers]);
+
+    // Dynamic product options for Leads with creator scoping & vendor selection
+    React.useEffect(() => {
+        if (entityName === "Lead" || entityName === "Leads") {
+            getLeadProducts?.({ limit: "all", isDeleted: false });
+        }
+    }, [entityName, getLeadProducts]);
+
+    const derivedProductOptions = React.useMemo(() => {
+        if (productOptions && productOptions.length > 0) {
+            return productOptions;
+        }
+        let list = Array.isArray(leadProducts) ? leadProducts : [];
+        list = list.filter((p) => !p.isDeleted);
+
+        const currentUserId = String(currentUser?._id || currentUser?.id || currentUser?.userId || "").trim().toLowerCase();
+        const currentUserName = String(currentUser?.fullname || currentUser?.name || "").trim().toLowerCase();
+        const currentUserEmail = String(currentUser?.email || "").trim().toLowerCase();
+        const currentUserMobile = String(currentUser?.mobile || currentUser?.phone || "").trim();
+
+        // Effective target vendor: explicitly chosen in modal, or non-admin vendor user
+        const activeTargetVendorId = modalSelectedVendor
+            ? String(modalSelectedVendor).trim().toLowerCase()
+            : (!isPrivilegedUser ? currentUserId : "");
+
+        if (activeTargetVendorId) {
+            const vendorUsersList = Array.isArray(systemUsers) ? systemUsers : [];
+            const targetVendorUser = vendorUsersList.find((u) => {
+                const uId = String(u?._id || u?.id || "").trim().toLowerCase();
+                return uId === activeTargetVendorId;
+            }) || (!isPrivilegedUser ? currentUser : null);
+
+            const targetId = activeTargetVendorId;
+            const targetName = String(targetVendorUser?.fullname || targetVendorUser?.name || (!isPrivilegedUser ? currentUserName : "")).trim().toLowerCase();
+            const targetEmail = String(targetVendorUser?.email || (!isPrivilegedUser ? currentUserEmail : "")).trim().toLowerCase();
+            const targetMobile = String(targetVendorUser?.mobile || targetVendorUser?.phone || (!isPrivilegedUser ? currentUserMobile : "")).trim();
+
+            list = list.filter((p) => {
+                // 1. Check product vendorBy
+                const v = p.vendorBy || p.VendorBy;
+                if (v) {
+                    const vId = String(v?._id || v?.id || (typeof v === "string" ? v : "")).trim().toLowerCase();
+                    const vName = String(v?.fullname || v?.name || "").trim().toLowerCase();
+                    const vEmail = String(v?.email || "").trim().toLowerCase();
+                    const vMobile = String(v?.mobile || v?.phone || "").trim();
+
+                    if (targetId && (vId === targetId || vId.includes(targetId) || targetId.includes(vId))) return true;
+                    if (targetMobile && vMobile && vMobile === targetMobile) return true;
+                    if (targetEmail && vEmail && vEmail === targetEmail) return true;
+                    if (targetName && vName && vName === targetName) return true;
+                }
+
+                // 2. Check product createdBy
+                const creator = p.createdBy || p.createdby;
+                if (creator) {
+                    const cId = String(creator?._id || creator?.id || (typeof creator === "string" ? creator : "")).trim().toLowerCase();
+                    const cName = String(creator?.fullname || creator?.name || "").trim().toLowerCase();
+                    const cEmail = String(creator?.email || "").trim().toLowerCase();
+                    const cMobile = String(creator?.mobile || creator?.phone || "").trim();
+
+                    if (targetId && (cId === targetId || cId.includes(targetId) || targetId.includes(cId))) return true;
+                    if (targetMobile && cMobile && cMobile === targetMobile) return true;
+                    if (targetEmail && cEmail && cEmail === targetEmail) return true;
+                    if (targetName && cName && cName === targetName) return true;
+                }
+
+                return false;
+            });
+        } else if (!isPrivilegedUser) {
+            list = list.filter((p) => {
+                const creator = p.createdBy || p.createdby;
+                if (!creator) return true;
+                const creatorId = String(creator?._id || creator?.id || (typeof creator === "string" ? creator : "")).trim().toLowerCase();
+                const creatorName = String(creator?.fullname || creator?.name || "").trim().toLowerCase();
+                const creatorEmail = String(creator?.email || "").trim().toLowerCase();
+                const creatorMobile = String(creator?.mobile || creator?.phone || "").trim();
+                const creatorRole = String(creator?.role || creator?.rolename || creator?.roleId?.rolename || creator?.roleId?.name || "").trim().toLowerCase();
+
+                if (currentUserId && creatorId === currentUserId) return true;
+                if (currentUserName && creatorName && creatorName === currentUserName) return true;
+                if (currentUserEmail && creatorEmail && creatorEmail === currentUserEmail) return true;
+                if (currentUserMobile && creatorMobile && creatorMobile === currentUserMobile) return true;
+                if (creatorRole === "admin" || creatorRole === "dev_admin" || creatorRole.includes("admin") || creatorName === "admin") return true;
+                return false;
+            });
+        }
+
+        return list.map((p) => ({
+            label: `${p.productName || p.name || p.id} (${p.id || ""})`,
+            value: String(p.id || p._id),
+            id: String(p.id || ""),
+            _id: String(p._id || ""),
+            productId: String(p.id || ""),
+            productName: p.productName || p.name || "",
+        }));
+    }, [productOptions, leadProducts, isPrivilegedUser, currentUser, modalSelectedVendor, systemUsers]);
 
     const effectiveIsAdmin = Boolean(isPrivilegedUser || (userRole && (String(userRole).toLowerCase().includes("admin") || isFullAccess(userRole))));
 
@@ -920,8 +1005,8 @@ const MainLayout = React.memo(({
     // Entity-specific internal filter states
     const [roleFilter, setRoleFilter] = React.useState("all");
     const [permissionFilter, setPermissionFilter] = React.useState("all");
-    const [userRoleFilter, setUserRoleFilter] = React.useState(() => (!isPrivilegedUser && loggedInUserRoleKey ? loggedInUserRoleKey : "all"));
-    const [userCategory, setUserCategory] = React.useState(() => (!isPrivilegedUser && loggedInUserRoleName ? `${loggedInUserRoleName.charAt(0).toUpperCase() + loggedInUserRoleName.slice(1)} Users` : "All Users"));
+    const [userRoleFilter, setUserRoleFilter] = React.useState(() => (!isPrivilegedUser && loggedInUserRoleKey && loggedInUserRoleKey !== "vendor" ? loggedInUserRoleKey : "all"));
+    const [userCategory, setUserCategory] = React.useState(() => (!isPrivilegedUser && loggedInUserRoleName ? (loggedInUserRoleKey === "vendor" ? "My Users" : `${loggedInUserRoleName.charAt(0).toUpperCase() + loggedInUserRoleName.slice(1)} Users`) : "All Users"));
     const [categoryFilter, setCategoryFilter] = React.useState("all");
     const [seoTypeFilter, setSeoTypeFilter] = React.useState("all");
     const [leadSeverityFilter, setLeadSeverityFilter] = React.useState("all");
@@ -964,6 +1049,10 @@ const MainLayout = React.memo(({
     }, []);
 
     const handleModalFormChange = React.useCallback((name, value) => {
+        if (name === "vendorBy" || name === "VendorBy") {
+            const nextV = value && typeof value === "object" ? (value._id || value.value || value.id) : value;
+            setModalSelectedVendor(nextV ? String(nextV).trim() : "");
+        }
         if (entityName === "Role") {
             if (name === "pages") {
                 handleRolePagesChange(value);
@@ -979,8 +1068,13 @@ const MainLayout = React.memo(({
 
     React.useEffect(() => {
         if (entityName === "User" && !isPrivilegedUser && loggedInUserRoleKey) {
-            setUserRoleFilter(loggedInUserRoleKey);
-            setUserCategory(`${loggedInUserRoleName.charAt(0).toUpperCase() + loggedInUserRoleName.slice(1)} Users`);
+            if (loggedInUserRoleKey === "vendor") {
+                setUserRoleFilter("all");
+                setUserCategory("My Users");
+            } else {
+                setUserRoleFilter(loggedInUserRoleKey);
+                setUserCategory(`${loggedInUserRoleName.charAt(0).toUpperCase() + loggedInUserRoleName.slice(1)} Users`);
+            }
         }
     }, [entityName, isPrivilegedUser, loggedInUserRoleKey, loggedInUserRoleName]);
 
@@ -989,6 +1083,17 @@ const MainLayout = React.memo(({
         if (entityName !== "User") return null;
 
         if (!isPrivilegedUser && loggedInUserRoleKey) {
+            if (loggedInUserRoleKey === "vendor") {
+                return [
+                    {
+                        name: "My Users",
+                        role: "all",
+                        color: GENERIC_PALETTE[0],
+                        icon: "Users",
+                        count: total || (Array.isArray(data) ? data.length : 0),
+                    },
+                ];
+            }
             const displayName = loggedInUserRoleName ? (loggedInUserRoleName.charAt(0).toUpperCase() + loggedInUserRoleName.slice(1)) : "User";
             return [
                 {
@@ -1117,11 +1222,13 @@ const MainLayout = React.memo(({
                     tableSubtitle: tableSubtitle || (
                         controlledActiveTab === "trash"
                             ? "Deactivated system users in trash"
-                            : (!isPrivilegedUser && loggedInUserRoleName)
-                                ? `Authenticated platform operators for ${loggedInUserRoleName} role`
-                                : (userRoleFilter && userRoleFilter !== "all")
-                                    ? `Authenticated platform operators for ${userCategory || userRoleFilter} role`
-                                    : "Authenticated platform operators, administrators, and vendor partners"
+                            : (!isPrivilegedUser && loggedInUserRoleKey === "vendor")
+                                ? "Authenticated platform operators and client accounts for vendor"
+                                : (!isPrivilegedUser && loggedInUserRoleName)
+                                    ? `Authenticated platform operators for ${loggedInUserRoleName} role`
+                                    : (userRoleFilter && userRoleFilter !== "all")
+                                        ? `Authenticated platform operators for ${userCategory || userRoleFilter} role`
+                                        : "Authenticated platform operators, administrators, and vendor partners"
                     ),
                     searchPlaceholder: searchPlaceholder || "Search users by name, email, role, or phone...",
                     addBtnText: addBtnText || "Add Users",
@@ -1215,6 +1322,8 @@ const MainLayout = React.memo(({
                     headerIcon: headerIcon || "Globe",
                     headerTitle: headerTitle || "SEO Configuration",
                     headerSub: headerSub || "Manage canonical URLs, meta tags, OpenGraph schemas, and indexing directives",
+                    formCols: "2",
+                    modalSize: "lg",
                     formFields: (ctx) => getSeoFormFields({
                         editingSeo: ctx.editingSeo || ctx.editingItem,
                         vendorOptions: derivedVendorOptions || [],
@@ -1243,6 +1352,8 @@ const MainLayout = React.memo(({
                         vendorOptions: derivedVendorOptions || [],
                         selectedCategory: leadSelectedCategory,
                         onCategoryChange: handleLeadCategoryChange,
+                        selectedVendor: modalSelectedVendor,
+                        onVendorChange: handleLeadVendorChange,
                     }),
                 };
             }
@@ -1288,8 +1399,12 @@ const MainLayout = React.memo(({
         handleRolePagesChange,
         handleRolePermissionsChange,
         productOptions,
+        derivedProductOptions,
+        derivedVendorOptions,
         leadSelectedCategory,
         handleLeadCategoryChange,
+        modalSelectedVendor,
+        handleLeadVendorChange,
         activeTab,
     ]);
 
@@ -1416,7 +1531,15 @@ const MainLayout = React.memo(({
         switch (entityName) {
             case "User": {
                 const currentRoles = rolesRef.current || [];
-                if (!isPrivilegedUser && loggedInUserRoleKey) {
+                if (!isPrivilegedUser && loggedInUserRoleKey === "vendor") {
+                    const uId = getActiveCreatorId(currentUser) || currentUser?._id || currentUser?.id;
+                    if (uId) params.userId = uId;
+                    const uMobile = currentUser?.mobile || currentUser?.phone;
+                    if (uMobile) {
+                        params.vendorMobile = uMobile;
+                        params.clientKey = uMobile;
+                    }
+                } else if (!isPrivilegedUser && loggedInUserRoleKey) {
                     const matchedRoleDoc = currentRoles.find(
                         (r) =>
                             String(r.rolename || r.role || r.name || "").toLowerCase().trim() === loggedInUserRoleKey ||
@@ -1466,6 +1589,13 @@ const MainLayout = React.memo(({
                     params.category = "manual";
                 } else if (activeTab === "product" || activeTab === "orders") {
                     params.category = "product";
+                }
+                if (!isPrivilegedUser && loggedInUserRoleKey === "vendor") {
+                    const uMobile = currentUser?.mobile || currentUser?.phone;
+                    if (uMobile) {
+                        params.vendorMobile = uMobile;
+                        params.clientKey = uMobile;
+                    }
                 }
                 break;
             }
@@ -1574,11 +1704,13 @@ const MainLayout = React.memo(({
                     ? "manual"
                     : "enquiry";
             setLeadSelectedCategory(defaultCat);
+            setModalSelectedVendor(!isPrivilegedUser && currentUser ? String(currentUser._id || currentUser.id || "") : "");
         }
         setInternalIsModalOpen(true);
-    }, [onAddOpen, entityName, activeTab]);
+    }, [onAddOpen, entityName, activeTab, isPrivilegedUser, currentUser]);
 
     const handleCloseModal = React.useCallback(() => {
+        setIsFormSubmitting(false);
         if (controlledOnCloseModal) {
             controlledOnCloseModal();
         } else {
@@ -1595,6 +1727,7 @@ const MainLayout = React.memo(({
                     ? "manual"
                     : "enquiry";
             setLeadSelectedCategory(defaultCat);
+            setModalSelectedVendor("");
         }
     }, [controlledOnCloseModal, entityName, activeTab]);
 
@@ -1608,9 +1741,12 @@ const MainLayout = React.memo(({
             setRoleSelectedPermissions(rawPerms);
         } else if ((entityName === "Lead" || entityName === "Leads") && row) {
             setLeadSelectedCategory(String(row.category || "enquiry").toLowerCase().trim());
+            const vId = row.vendorBy?._id || row.vendorBy?.id || (typeof row.vendorBy === "string" ? row.vendorBy : "") ||
+                        row.VendorBy?._id || row.VendorBy?.id || (typeof row.VendorBy === "string" ? row.VendorBy : "") || "";
+            setModalSelectedVendor(vId ? String(vId) : (!isPrivilegedUser && currentUser ? String(currentUser._id || currentUser.id || "") : ""));
         }
         setInternalIsModalOpen(true);
-    }, [onEditOpen, entityName]);
+    }, [onEditOpen, entityName, isPrivilegedUser, currentUser]);
 
     React.useEffect(() => {
         if (entityName === "Role") {
@@ -1631,6 +1767,9 @@ const MainLayout = React.memo(({
         } else if (entityName === "Lead" || entityName === "Leads") {
             if (isModalOpen && editingItem) {
                 setLeadSelectedCategory(String(editingItem.category || "enquiry").toLowerCase().trim());
+                const vId = editingItem.vendorBy?._id || editingItem.vendorBy?.id || (typeof editingItem.vendorBy === "string" ? editingItem.vendorBy : "") ||
+                            editingItem.VendorBy?._id || editingItem.VendorBy?.id || (typeof editingItem.VendorBy === "string" ? editingItem.VendorBy : "") || "";
+                setModalSelectedVendor(vId ? String(vId) : (!isPrivilegedUser && currentUser ? String(currentUser._id || currentUser.id || "") : ""));
             } else if (!isModalOpen) {
                 const defaultCat = (activeTab === "product" || activeTab === "orders")
                     ? "product"
@@ -1638,9 +1777,10 @@ const MainLayout = React.memo(({
                         ? "manual"
                         : "enquiry";
                 setLeadSelectedCategory(defaultCat);
+                setModalSelectedVendor("");
             }
         }
-    }, [entityName, isModalOpen, editingItem, activeTab]);
+    }, [entityName, isModalOpen, editingItem, activeTab, isPrivilegedUser, currentUser]);
 
     const handleView = React.useCallback((row) => {
         if (entityName === "SEO") {
@@ -1879,15 +2019,20 @@ const MainLayout = React.memo(({
 
     // Form submit handler with auto image encoding, user role resolution, and thunk unwrap
     const handleFormSubmit = React.useCallback(async (formData) => {
+        setIsFormSubmitting(true);
         if (onSubmit) {
-            await onSubmit(formData, { editingItem, handleCloseModal, refreshData: fetchData });
+            try {
+                await onSubmit(formData, { editingItem, handleCloseModal, refreshData: fetchData });
+            } finally {
+                setIsFormSubmitting(false);
+            }
             return;
         }
 
         let payload = { ...formData };
 
         // Convert file images to Base64 automatically if needed
-        if (formData.image) {
+        if (formData.image !== undefined) {
             const rawImg = formData.image;
             let imageVal = "";
             if (Array.isArray(rawImg)) {
@@ -1954,15 +2099,84 @@ const MainLayout = React.memo(({
         } else if (entityName === "Lead" || entityName === "Leads") {
             payload.category = formData.category || leadSelectedCategory || "enquiry";
             if (payload.category === "product") {
-                if (formData.products) {
+                let formattedProducts = [];
+                let totalQty = 0;
+                let rawList = formData.products;
+
+                if (typeof rawList === "string") {
+                    try {
+                        const parsed = JSON.parse(rawList);
+                        if (Array.isArray(parsed)) rawList = parsed;
+                    } catch {}
+                }
+
+                if (Array.isArray(rawList)) {
+                    formattedProducts = rawList
+                        .map((item) => {
+                            if (!item) return null;
+                            if (typeof item === "object") {
+                                const prodId = item.product || item._id || item.id || item.productId;
+                                const resolvedId = prodId && typeof prodId === "object" ? (prodId._id || prodId.id) : prodId;
+                                const qty = Number(item.quantity) || 1;
+                                if (resolvedId) {
+                                    totalQty += qty;
+                                    return { product: String(resolvedId), quantity: qty };
+                                }
+                            } else if (typeof item === "string" && item.trim()) {
+                                totalQty += 1;
+                                return { product: item.trim(), quantity: 1 };
+                            }
+                            return null;
+                        })
+                        .filter(Boolean);
+                } else if (rawList) {
+                    const prodId = typeof rawList === "object" ? (rawList.product || rawList._id || rawList.id) : rawList;
+                    if (prodId) {
+                        const qty = Number(formData.quantity) || 1;
+                        totalQty += qty;
+                        formattedProducts = [{ product: String(prodId), quantity: qty }];
+                    }
+                }
+
+                if (formattedProducts.length > 0) {
+                    payload.products = formattedProducts;
+                    payload.quantity = totalQty || Number(formData.quantity) || 1;
+                } else if (formData.products) {
                     payload.products = Array.isArray(formData.products) ? formData.products : [formData.products];
+                    if (formData.quantity !== undefined && formData.quantity !== null && formData.quantity !== "") {
+                        payload.quantity = Number(formData.quantity) || 1;
+                    }
                 }
-                if (formData.quantity !== undefined && formData.quantity !== null && formData.quantity !== "") {
-                    payload.quantity = Number(formData.quantity) || 1;
-                }
+
                 if (!payload.name) {
                     payload.name = currentUser?.fullname || currentUser?.name || "Product Lead";
                 }
+            }
+        } else if (entityName === "SEO") {
+            if (formData.breadcrumbs !== undefined) {
+                if (Array.isArray(formData.breadcrumbs)) {
+                    payload.breadcrumbs = formData.breadcrumbs
+                        .map((b) => ({
+                            label: String(b?.label || b?.name || "").trim(),
+                            path: String(b?.path || b?.value || "").trim(),
+                        }))
+                        .filter((b) => b.label && b.path);
+                } else if (typeof formData.breadcrumbs === "string") {
+                    try {
+                        const parsed = JSON.parse(formData.breadcrumbs);
+                        if (Array.isArray(parsed)) {
+                            payload.breadcrumbs = parsed
+                                .map((b) => ({
+                                    label: String(b?.label || b?.name || "").trim(),
+                                    path: String(b?.path || b?.value || "").trim(),
+                                }))
+                                .filter((b) => b.label && b.path);
+                        }
+                    } catch {}
+                }
+            }
+            if (formData.noindex !== undefined) {
+                payload.noindex = String(formData.noindex) === "true";
             }
         }
 
@@ -2007,6 +2221,8 @@ const MainLayout = React.memo(({
             fetchData();
         } catch (err) {
             showToast(err?.message || `Failed to save ${entityName.toLowerCase()}`, "danger");
+        } finally {
+            setIsFormSubmitting(false);
         }
     }, [onSubmit, editingItem, handleCloseModal, fetchData, currentUser, activeRole, entityName, roles, transformPayload, onEdit, onAdd]);
 
@@ -2219,6 +2435,9 @@ const MainLayout = React.memo(({
                 if (isPrivilegedUser) {
                     setUserRoleFilter("all");
                     setUserCategory("All Users");
+                } else if (loggedInUserRoleKey === "vendor") {
+                    setUserRoleFilter("all");
+                    setUserCategory("My Users");
                 } else {
                     setUserRoleFilter(loggedInUserRoleKey);
                     setUserCategory(`${loggedInUserRoleName.charAt(0).toUpperCase() + loggedInUserRoleName.slice(1)} Users`);
@@ -2230,6 +2449,7 @@ const MainLayout = React.memo(({
 
     // Modal Form Fields dispatcher
     const resolvedFormFields = React.useMemo(() => {
+        if (!isModalOpen) return [];
         if (typeof getFormFields === "function") {
             return getFormFields({
                 editingCategory: editingItem,
@@ -2248,6 +2468,8 @@ const MainLayout = React.memo(({
                 vendorOptions: derivedVendorOptions || [],
                 selectedCategory: leadSelectedCategory,
                 onCategoryChange: handleLeadCategoryChange,
+                selectedVendor: modalSelectedVendor,
+                onVendorChange: handleLeadVendorChange,
             });
         }
         if (entityConfig.formFields) {
@@ -2266,10 +2488,12 @@ const MainLayout = React.memo(({
                 vendorOptions: derivedVendorOptions || [],
                 selectedCategory: leadSelectedCategory,
                 onCategoryChange: handleLeadCategoryChange,
+                selectedVendor: modalSelectedVendor,
+                onVendorChange: handleLeadVendorChange,
             });
         }
         return staticFormFields || [];
-    }, [getFormFields, entityConfig, staticFormFields, editingItem, activeRole, currentUser, dynamicRoleOptions, dynamicCategoryOptions, derivedProductOptions, derivedVendorOptions, leadSelectedCategory, handleLeadCategoryChange]);
+    }, [isModalOpen, getFormFields, entityConfig, staticFormFields, editingItem, activeRole, currentUser, dynamicRoleOptions, dynamicCategoryOptions, derivedProductOptions, derivedVendorOptions, leadSelectedCategory, handleLeadCategoryChange, modalSelectedVendor, handleLeadVendorChange]);
 
     // Data filtering per entity
     const resolvedData = React.useMemo(() => {
@@ -2385,6 +2609,31 @@ const MainLayout = React.memo(({
                 return list;
             }
             case "User": {
+                if (!isPrivilegedUser && loggedInUserRoleKey === "vendor") {
+                    const currentUserId = String(currentUser?._id || currentUser?.id || currentUser?.userId || "").trim().toLowerCase();
+                    const currentUserMobile = String(currentUser?.mobile || currentUser?.phone || "").trim().replace(/\D/g, "");
+                    const last10 = currentUserMobile.length >= 10 ? currentUserMobile.slice(-10) : currentUserMobile;
+
+                    return list.filter((u) => {
+                        if (!u) return false;
+                        const uId = String(u._id || u.id || "").trim().toLowerCase();
+                        const uMobile = String(u.mobile || u.phone || "").trim().replace(/\D/g, "");
+                        const uClientKey = String(u.clientKey || "").trim().replace(/\D/g, "");
+
+                        // 1. Vendor's own user record:
+                        if (currentUserId && (uId === currentUserId || (currentUserMobile && uMobile && uMobile === currentUserMobile))) {
+                            return true;
+                        }
+
+                        // 2. Users having clientKey matching vendor's mobile (e.g. role "user"):
+                        if (currentUserMobile && uClientKey && (uClientKey === currentUserMobile || (last10 && uClientKey.endsWith(last10)))) {
+                            return true;
+                        }
+
+                        return false;
+                    });
+                }
+
                 if (!isPrivilegedUser && loggedInUserRoleKey) {
                     const matchedRoleDoc = (roles || []).find(
                         (r) =>
@@ -2501,6 +2750,34 @@ const MainLayout = React.memo(({
                 const acc = String(c?.accessor || "").toLowerCase();
                 const hdr = String(c?.header || "").toLowerCase();
                 return acc !== "vendorby" && hdr !== "vendor";
+            });
+        }
+
+        // Add time to created and updated date fields
+        if (Array.isArray(cols)) {
+            cols = cols.map((c) => {
+                const acc = String(c?.accessor || "").toLowerCase();
+                const hdr = String(c?.header || "").toLowerCase();
+                if (
+                    acc === "createdat" ||
+                    acc === "updatedat" ||
+                    acc === "createddate" ||
+                    acc === "updateddate" ||
+                    hdr.includes("created date") ||
+                    hdr.includes("updated date") ||
+                    hdr === "created" ||
+                    hdr === "updated"
+                ) {
+                    return {
+                        ...c,
+                        dateFormat: c.dateFormat || "datetime-long",
+                        style: {
+                            minWidth: "175px",
+                            ...(c.style || {}),
+                        },
+                    };
+                }
+                return c;
             });
         }
 
@@ -2689,24 +2966,30 @@ const MainLayout = React.memo(({
                                         }`
                                         : `Add New ${entityName}`)
                                 }
-                                size={modalSize}
+                                size={modalSize && modalSize !== "sm" ? modalSize : (entityConfig.modalSize || (entityName === "SEO" || entityName === "Blog" || entityName === "Product" ? "lg" : modalSize))}
                                 type={modalType}
                                 placement={modalPlacement}
                                 footer={null}
                             >
-                                <FormBuilder
-                                    key={editingItem ? (editingItem.id || editingItem._id) : "new-crud-item"}
-                                    fields={resolvedFormFields}
-                                    submitType={formSubmitType}
-                                    onChange={handleModalFormChange}
-                                    onSubmit={handleFormSubmit}
-                                    submitText={
-                                        editingItem
-                                            ? `Update ${entityName}`
-                                            : `Save ${entityName}`
-                                    }
-                                    col={formCols}
-                                />
+                                {isFormSubmitting ? (
+                                    <ModalFormSkeleton
+                                        cols={formCols && formCols !== "1" ? formCols : (entityConfig.formCols || (entityName === "SEO" || entityName === "Blog" || entityName === "Product" ? "2" : formCols))}
+                                        fieldCount={Array.isArray(resolvedFormFields) ? resolvedFormFields.length : 4}
+                                    />
+                                ) : (
+                                    <FormBuilder
+                                        key={editingItem ? (editingItem.id || editingItem._id) : "new-crud-item"}
+                                        fields={resolvedFormFields}
+                                        submitType={formSubmitType}
+                                        onChange={handleModalFormChange}
+                                        onSubmit={handleFormSubmit}
+                                        isSubmitting={isFormSubmitting}
+                                        submitText={
+                                            editingItem ? `Update ${entityName}` : `Save ${entityName}`
+                                        }
+                                        col={formCols && formCols !== "1" ? formCols : (entityConfig.formCols || (entityName === "SEO" || entityName === "Blog" || entityName === "Product" ? "2" : formCols))}
+                                    />
+                                )}
                             </Modal>
                         )}
 

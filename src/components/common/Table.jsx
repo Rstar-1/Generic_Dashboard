@@ -1,4 +1,5 @@
 import React from 'react';
+import { useSelector } from 'react-redux';
 
 import Image from "./Image";
 import Skeleton from "./Skeleton";
@@ -277,6 +278,193 @@ const ProfileCell = React.memo(({ col, row }) => {
 });
 ProfileCell.displayName = "ProfileCell";
 
+// Helper component for individual product item in LeadProductsCell
+const LeadProductItem = React.memo(({ item, idx, allProducts, row }) => {
+    const isObj = item && typeof item === "object";
+    const prod = isObj && item.product && typeof item.product === "object" ? item.product : (isObj ? item : null);
+
+    const targetId = String(
+        prod ? (prod.id || prod._id || prod.productId || "") : (isObj ? (item.product || item.productId || item.id || "") : item || "")
+    ).trim();
+
+    const targetName = String(
+        prod ? (prod.productName || prod.name || prod.title || "") : (isObj ? (item.productName || item.name || item.title || "") : item || "")
+    ).trim();
+
+    const targetNameLower = targetName.toLowerCase();
+
+    const matchedProduct = allProducts.find((lp) => {
+        if (!lp) return false;
+        const lpId = String(lp.id || "").trim();
+        const lpMongoId = String(lp._id || "").trim();
+        const lpProdId = String(lp.productId || "").trim();
+        const lpName = String(lp.productName || lp.name || lp.title || "").trim().toLowerCase();
+
+        if (targetId && (lpId === targetId || lpMongoId === targetId || lpProdId === targetId)) return true;
+        if (targetNameLower && lpName && (lpName === targetNameLower || lpName.includes(targetNameLower) || targetNameLower.includes(lpName))) return true;
+        return false;
+    });
+
+    const pName =
+        (prod ? (prod.productName || prod.name || prod.title) : "") ||
+        (isObj ? (item.productName || item.name || item.title) : "") ||
+        matchedProduct?.productName ||
+        matchedProduct?.name ||
+        (prod ? prod.id : "") ||
+        targetId ||
+        "Product";
+
+    const rawImg =
+        (prod ? (prod.image || (Array.isArray(prod.images) ? prod.images[0] : "")) : "") ||
+        (isObj ? (item.image || (Array.isArray(item.images) ? item.images[0] : "")) : "") ||
+        matchedProduct?.image ||
+        (Array.isArray(matchedProduct?.images) ? matchedProduct.images[0] : "");
+
+    let imgSrc = "";
+    if (Array.isArray(rawImg)) imgSrc = rawImg[0] || "";
+    else if (rawImg && typeof rawImg === "object") imgSrc = rawImg.url || rawImg.path || rawImg.src || "";
+    else if (typeof rawImg === "string") imgSrc = rawImg.trim();
+
+    const imgUrl = resolveImagePath(imgSrc);
+    const [imgError, setImgError] = React.useState(false);
+
+    React.useEffect(() => {
+        setImgError(false);
+    }, [imgUrl]);
+
+    const qty = (isObj && item.quantity !== undefined && item.quantity !== null && item.quantity !== "")
+        ? item.quantity
+        : (row.quantity || 1);
+
+    const favColor = getDeterministicColor(String(pName || targetId || idx));
+    const initialLetter = String(pName || "P").trim().charAt(0).toUpperCase() || "P";
+    const showImage = Boolean(imgUrl) && !imgError;
+
+    return (
+        <div className="flex items-center gap-8 py-2">
+            <div
+                style={{ width: 40, height: 40, flexShrink: 0 }}
+                className="relative overflow-hidden bg-forth"
+            >
+                {showImage ? (
+                    <Image
+                        src={imgUrl}
+                        alt={pName}
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                        crossOrigin="anonymous"
+                        onError={() => setImgError(true)}
+                    />
+                ) : (
+                    <div
+                        style={{ background: favColor, width: "100%", height: "100%" }}
+                        className="flex items-center justify-center text-white mini-text font-600 uppercase rounded-6"
+                    >
+                        {initialLetter}
+                    </div>
+                )}
+            </div>
+            <div className="">
+                <h5 className="headmini-text text-dark font-500 line-clamp1" title={pName}>
+                    {pName}
+                </h5>
+                <p className="mini-text text-gray flex items-center gap-4">
+                    Qty: <strong className="text-dark font-400">{qty}</strong>
+                </p>
+            </div>
+        </div>
+    );
+});
+LeadProductItem.displayName = "LeadProductItem";
+
+// Memoized Lead Products Cell (Product Image + Name + Quantity)
+const LeadProductsCell = React.memo(({ col, row }) => {
+    const [isModalOpen, setIsModalOpen] = React.useState(false);
+    const allProducts = useSelector((state) => state.products?.products || []);
+    const rawProducts = row.products || (col?.accessor ? getNestedValue(row, col.accessor) : undefined);
+    let list = Array.isArray(rawProducts) ? rawProducts : (rawProducts ? [rawProducts] : []);
+
+    // Fallback: If products array is empty but productNames string exists, parse it into items
+    if (!list.length && row.productNames && typeof row.productNames === "string" && row.productNames !== "-" && row.productNames !== "—") {
+        const parts = row.productNames.split(",").map((s) => s.trim()).filter(Boolean);
+        list = parts.map((part) => {
+            const match = part.match(/^(.*?)(?:\s*\(x(\d+)\))?$/);
+            if (match) {
+                return {
+                    name: match[1]?.trim() || part,
+                    quantity: match[2] ? Number(match[2]) : (row.quantity || 1),
+                };
+            }
+            return { name: part, quantity: row.quantity || 1 };
+        });
+    }
+
+    if (!list.length) {
+        const fallbackText = row.productNames || row.product || row.name || "—";
+        return <span className="text-gray mini-text font-400">{fallbackText}</span>;
+    }
+
+    const firstItem = list[0];
+    const hasMore = list.length > 1;
+
+    return (
+        <>
+            <div
+                className="flex items-center gap-6 py-2 cursor-pointer group hover:opacity-90 transition-opacity"
+                style={{ minWidth: "160px" }}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    setIsModalOpen(true);
+                }}
+                title="Click to view all products"
+            >
+                <div className="flex-1 min-w-0">
+                    <LeadProductItem
+                        item={firstItem}
+                        idx={0}
+                        allProducts={allProducts}
+                        row={row}
+                    />
+                </div>
+                {hasMore && (
+                    <span
+                        className="mini-text font-600 px-6 py-2 rounded-12 border-ec whitespace-nowrap bg-forth text-primary group-hover:bg-primary group-hover:text-white transition flex-shrink-0"
+                        style={{ fontSize: "11px" }}
+                    >
+                        +{list.length - 1}
+                    </span>
+                )}
+            </div>
+
+            {isModalOpen && (
+                <Modal
+                    isOpen={isModalOpen}
+                    onClose={() => setIsModalOpen(false)}
+                    title={row.id ? `Products (${list.length}) - ${row.id}` : `Products (${list.length})`}
+                    size="sm"
+                >
+                    <div className="grid-cols-1 gap-6 py-6">
+                        {list.map((item, idx) => (
+                            <div
+                                key={idx}
+                                className="pb-8"
+                            >
+                                <LeadProductItem
+                                    item={item}
+                                    idx={idx}
+                                    allProducts={allProducts}
+                                    row={row}
+                                />
+                            </div>
+                        ))}
+                    </div>
+                </Modal>
+            )}
+        </>
+    );
+});
+LeadProductsCell.displayName = "LeadProductsCell";
+
 // Memoized Cell Renderer
 const TableCell = React.memo(({
     col,
@@ -379,7 +567,15 @@ const TableCell = React.memo(({
         const rawDate = cellValue !== undefined && cellValue !== null && cellValue !== ""
             ? cellValue
             : (col.header === "Created" || col.header === "Created Date" ? defaultCreated : defaultUpdated);
-        return <p className="text-gray mini-text font-500" style={{ margin: 0 }}>{formatDate(rawDate, col.dateFormat || col.format) || "-"}</p>;
+        const isCreatedOrUpdated =
+            col.accessor === "createdAt" ||
+            col.accessor === "updatedAt" ||
+            col.accessor === "createdDate" ||
+            col.accessor === "updatedDate" ||
+            String(col.header || "").toLowerCase().includes("created") ||
+            String(col.header || "").toLowerCase().includes("updated");
+        const formatType = col.dateFormat || col.format || (isCreatedOrUpdated ? "datetime-long" : "human");
+        return <p className="text-gray mini-text font-500" style={{ margin: 0 }}>{formatDate(rawDate, formatType) || "-"}</p>;
     }
 
     // Actions
@@ -477,6 +673,9 @@ const TableCell = React.memo(({
             case "img":
             case "profile":
                 return <ProfileCell col={col} row={row} />;
+            case "lead-products":
+            case "products":
+                return <LeadProductsCell col={col} row={row} />;
             case "badge-list":
             case "arr-badge":
                 return (
@@ -925,7 +1124,7 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
                             <div>
                                 <div className="mini-text text-gray">Created Date</div>
                                 <div className="mini-text font-600 text-dark font-mono">
-                                    {formatDate(row.createdAt)}
+                                    {formatDate(row.createdAt, "datetime-long")}
                                 </div>
                             </div>
                         )}
@@ -933,7 +1132,7 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
                             <div>
                                 <div className="mini-text text-gray">Last Updated</div>
                                 <div className="mini-text font-600 text-dark font-mono">
-                                    {formatDate(row.updatedAt)}
+                                    {formatDate(row.updatedAt, "datetime-long")}
                                 </div>
                             </div>
                         )}
@@ -1090,7 +1289,8 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
                             } else if (typeof val === "object") {
                                 displayVal = val.name || val.title || val.categoryName || val.rolename || JSON.stringify(val);
                             } else if (c.ui === "date" || c.accessor.toLowerCase().includes("date") || c.accessor === "createdAt" || c.accessor === "updatedAt") {
-                                displayVal = formatDate(val);
+                                const isCreatedOrUpdated = c.accessor === "createdAt" || c.accessor === "updatedAt" || String(c.header || "").toLowerCase().includes("created") || String(c.header || "").toLowerCase().includes("updated");
+                                displayVal = formatDate(val, c.dateFormat || c.format || (isCreatedOrUpdated ? "datetime-long" : "human"));
                             } else {
                                 displayVal = String(val);
                             }

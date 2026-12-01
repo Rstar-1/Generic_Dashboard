@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect } from "react";
+import React, { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import Container from "../../components/common/Container";
 import Badge from "../../components/common/Badge";
@@ -7,7 +7,14 @@ import Button from "../../components/common/Button";
 import Fields from "../../components/forms/Fields";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { canAccessPage, useCurrentUser } from "../../utils";
+import {
+  canAccessPage,
+  useCurrentUser,
+  setCurrentUser,
+  parseSocialArray,
+  SOCIAL_HANDLES_CONFIG,
+} from "../../utils";
+import { getUserProfileApi, getUserByIdApi } from "../../api";
 
 /* ==========================================================================
    STATIC MOCK DATA
@@ -869,47 +876,92 @@ const BUSINESS_SITES = [
   }
 ];
 
-const YourBusinessSection = React.memo(() => (
-  <div
-    className="rounded-5 p-10 bg-white"
-  >
-    <div className="pb-10 pt-5 rounded-5">
-      <h4 className="font-500 text-dark headmini-text capitalize">
-        Your business
-      </h4>
-    </div>
+const YourBusinessSection = React.memo(({ social = {}, isLoggedIn = false, onManageProfile }) => {
+  const businessItems = useMemo(() => {
+    const items = [];
+    const website = String(social?.website || "").trim();
+    const gst = String(social?.gst || "").trim();
 
-    <div className="grid-cols-1">
-      {BUSINESS_SITES.map((site) => (
-        <a
-          key={site.id}
-          href={site.url || (site.domain?.startsWith("http") ? site.domain : `https://${site.domain}`)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="py-12 px-8 bordh block hover:bg-forth transition-all cursor-pointer"
-          style={{ textDecoration: "none" }}
-        >
-          <div className="flex items-center gap-9">
-            <div
-              className="icon-lg bg-primary rounded-5"
-            >
-              <Icon name="Globe" width="20" height="20" stroke="var(--white)" />
-            </div>
-            <div>
-              <h4 className="font-500 headmini-text text-secondary flex items-center gap-9">
-                {site.domain}
-                <Icon name="ExternalLink" width="13" height="13" stroke="var(--gray)" />
-              </h4>
-              <p className="text-gray mini-text font-400">
-                {site.category}
-              </p>
-            </div>
+    if (website) {
+      items.push({
+        id: "website",
+        domain: website,
+        url: /^https?:\/\//i.test(website) ? website : `https://${website}`,
+        category: "Website",
+        icon: "Globe",
+      });
+    }
+    if (gst) {
+      items.push({
+        id: "gst",
+        domain: gst,
+        url: null,
+        category: "GST Registration",
+        icon: "File",
+      });
+    }
+
+    if (items.length === 0 && !isLoggedIn) {
+      return BUSINESS_SITES.map((s) => ({ ...s, icon: "Globe" }));
+    }
+    return items;
+  }, [social, isLoggedIn]);
+
+  return (
+    <div className="rounded-5 p-10 bg-white">
+      <div className="pb-10 pt-5 rounded-5">
+        <h4 className="font-500 text-dark headmini-text capitalize">
+          Your business
+        </h4>
+      </div>
+
+      <div className="grid-cols-1">
+        {businessItems.length > 0 ? (
+          businessItems.map((site) => {
+            const content = (
+              <div className="flex items-center gap-9">
+                <div className="icon-lg bg-primary rounded-5">
+                  <Icon name={site.icon || "Globe"} width="20" height="20" stroke="var(--white)" />
+                </div>
+                <div className="w-80">
+                  <h4 className="font-500 headmini-text text-secondary line-clamp1">
+                    {site.domain}
+                  </h4>
+                  <p className="text-gray mini-text font-400">
+                    {site.category}
+                  </p>
+                </div>
+              </div>
+            );
+
+            return site.url ? (
+              <a
+                key={site.id}
+                href={site.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="py-12 px-8 cursor-pointer"
+              >
+                {content}
+              </a>
+            ) : (
+              <div key={site.id} className="py-12 px-8 bordh">
+                {content}
+              </div>
+            );
+          })
+        ) : (
+          <div
+            onClick={onManageProfile}
+            className="py-12 px-8 bordh text-gray mini-text cursor-pointer hover:bg-forth transition-all"
+          >
+            No business details added yet. Click to update in Profile.
           </div>
-        </a>
-      ))}
+        )}
+      </div>
     </div>
-  </div>
-));
+  );
+});
 YourBusinessSection.displayName = "YourBusinessSection";
 
 
@@ -922,7 +974,7 @@ const SOCIAL_SITES = [
     id: "instagram",
     icon: "Instagram",
     domain: "ashmitaenterprises.co.in",
-    bg: "insta",
+    bgClass: "bg-insta",
     category: "Instagram",
     url: import.meta.env.VITE_SOCIAL_INSTAGRAM || "https://instagram.com/pvc_strip_curtain_imported?xtok=MW5reWJ6YmEyYXprNw%3D%3D",
   },
@@ -930,7 +982,7 @@ const SOCIAL_SITES = [
     id: "facebook",
     icon: "Facebook",
     domain: "ashmitaenterprises.co.in",
-    bg: "info",
+    bgClass: "bg-info",
     category: "Facebook",
     url: import.meta.env.VITE_SOCIAL_FACEBOOK || "https://www.facebook.com/share/p/19dg9izjJb/",
   },
@@ -938,85 +990,88 @@ const SOCIAL_SITES = [
     id: "youtube",
     icon: "YouTube",
     domain: "ashmitaenterprises.co.in",
-    bg: "danger",
+    bgClass: "bg-danger",
     category: "Youtube",
     url: import.meta.env.VITE_SOCIAL_YOUTUBE || "https://youtube.com/@ashmita.enterprises?si=6z-X5-JAhbEv5qxE",
   },
-  // {
-  //   id: "twitter",
-  //   icon: "Twitter",
-  //   domain: "ashmitaenterprises.co.in",
-  //   bg: "primary",
-  //   category: "Twitter",
-  //   url: import.meta.env.VITE_SOCIAL_TWITTER || "https://x.com/share?url=https://www.ashmitaenterprises.co.in/&text=Ashmita%20Enterprises",
-  // },
   {
     id: "whatsapp",
     icon: "WhatsApp",
     domain: "ashmitaenterprises.co.in",
-    bg: "success",
+    bgClass: "bg-success",
     category: "WhatsApp",
     url: import.meta.env.VITE_SOCIAL_WHATSAPP || "https://wa.me/918422969523",
   },
-  // {
-  //   id: "linkedin",
-  //   icon: "LinkedIn",
-  //   domain: "ashmitaenterprises.co.in",
-  //   bg: "primary",
-  //   category: "LinkedIn",
-  //   url: import.meta.env.VITE_SOCIAL_LINKEDIN || "https://www.linkedin.com/cws/share?url=https://www.ashmitaenterprises.co.in/",
-  // },
 ];
 
-const SocialSection = React.memo(() => (
-  <div
-    className="rounded-5 p-10 bg-white"
-  >
-    <div className="pb-10 pt-5 rounded-5">
-      <h4 className="font-500 text-dark headmini-text capitalize">
-        Social Handles
-      </h4>
-    </div>
+const SocialSection = React.memo(({ social = {}, isLoggedIn = false, onManageProfile }) => {
+  const socialItems = useMemo(() => {
+    const active = SOCIAL_HANDLES_CONFIG.reduce((acc, { key, label, icon, bgClass, getHref }) => {
+      const val = String(social?.[key] || "").trim();
+      if (val) {
+        acc.push({
+          id: key,
+          icon,
+          domain: val,
+          bgClass,
+          category: label,
+          url: getHref(val),
+        });
+      }
+      return acc;
+    }, []);
 
-    <div className="grid-cols-1">
-      {SOCIAL_SITES.map((site) => (
-        <a
-          key={site.id}
-          href={site.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="py-12 px-8 bordh block cursor-pointer text-inherit"
-          style={{ textDecoration: "none" }}
-        >
-          <div className="flex items-center gap-9">
-            <div
-              className={`icon-lg bg-${site.bg} rounded-5`}
+    if (active.length === 0 && !isLoggedIn) {
+      return SOCIAL_SITES;
+    }
+    return active;
+  }, [social, isLoggedIn]);
+
+  return (
+    <div className="rounded-5 p-10 bg-white">
+      <div className="pb-10 pt-5 rounded-5">
+        <h4 className="font-500 text-dark headmini-text capitalize">
+          Social Handles
+        </h4>
+      </div>
+
+      <div className="grid-cols-1">
+        {socialItems.length > 0 ? (
+          socialItems.map((site) => (
+            <a
+              key={site.id}
+              href={site.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="py-12 px-8 bordh cursor-pointer"
             >
-              <Button
-                version="icon"
-                bg={site?.bg}
-                icon={site?.icon}
-                iconWidth="20"
-                iconHeight="20"
-                iconFill="var(--white)"
-                className="rounded-5 flex"
-              />
-            </div>
-            <div className="">
-              <h4 className="font-500 headmini-text text-secondary  flex items-center gap-4">
-                {site.domain}
-                <Icon name="ExternalLink" width="13" height="13" stroke="var(--gray)" />
-              </h4>
-              <p className="text-gray mini-text font-400">
-                {site.category}
-              </p>
-            </div>
+              <div className="flex items-center gap-9">
+                <div className={`icon-lg text-white ${site.bgClass} rounded-5`} style={{ flexShrink: 0 }}>
+                  <Icon name={site.icon} width="20" height="20" fill="var(--white)" />
+                </div>
+                <div className="w-85">
+                  <h4 className="font-500 headmini-text text-secondary line-clamp1">
+                    {site.domain}
+                  </h4>
+                  <p className="text-gray mini-text font-400">
+                    {site.category}
+                  </p>
+                </div>
+              </div>
+            </a>
+          ))
+        ) : (
+          <div
+            onClick={onManageProfile}
+            className="py-12 px-8 bordh text-gray mini-text cursor-pointer hover:bg-forth transition-all"
+          >
+            No social handles added yet. Click to update in Profile.
           </div>
-        </a>
-      ))}
+        )}
+      </div>
     </div>
-  </div>
-));
+  );
+});
 SocialSection.displayName = "SocialSection";
 
 /* ==========================================================================
@@ -1037,13 +1092,6 @@ const RECENT_UPDATES = [
     time: "3 days ago",
     title: "PVC Strip Curtains Catalog",
     description: "Synchronized 50+ industrial curtain specs, polar grade strips, and tier stock for warehouse hubs.",
-  },
-  {
-    id: "regional-leads-dispatch",
-    icon: "MapPin",
-    time: "1 week ago",
-    title: "State Hub Lead Routing",
-    description: "Automated routing of 142 inquiries across top regional hubs: Mumbai, Ahmedabad, and Bengaluru.",
   },
   {
     id: "domain-dns-sync",
@@ -1109,6 +1157,55 @@ RecentUpdatesSection.displayName = "RecentUpdatesSection";
 
 const Dashboard = () => {
   const navigate = useNavigate();
+  const { user: currentUser } = useCurrentUser();
+  const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+  const isLoggedIn = Boolean(token && token !== "null" && token !== "undefined");
+  const [fetchedSocial, setFetchedSocial] = useState(null);
+
+  useEffect(() => {
+    if (!isLoggedIn) {
+      setFetchedSocial(null);
+      return;
+    }
+    let cancelled = false;
+
+    const loadProfileSocial = async () => {
+      let remoteUser = null;
+      try {
+        const res = await getUserProfileApi();
+        remoteUser = res?.data !== undefined ? res.data : res;
+      } catch {
+        const uid = currentUser?._id || currentUser?.id;
+        if (uid) {
+          try {
+            const byIdRes = await getUserByIdApi(uid);
+            remoteUser = byIdRes?.data !== undefined ? byIdRes.data : byIdRes;
+          } catch { }
+        }
+      }
+
+      if (!cancelled && remoteUser && remoteUser.social !== undefined) {
+        setFetchedSocial(remoteUser.social);
+        if (currentUser && JSON.stringify(currentUser.social) !== JSON.stringify(remoteUser.social)) {
+          setCurrentUser({ ...currentUser, social: remoteUser.social });
+        }
+      }
+    };
+
+    loadProfileSocial();
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoggedIn, currentUser?._id, currentUser?.id]);
+
+  const parsedSocial = useMemo(
+    () => parseSocialArray(fetchedSocial ?? currentUser?.social),
+    [fetchedSocial, currentUser?.social]
+  );
+
+  const handleManageProfile = useCallback(() => {
+    navigate("/settings/profile");
+  }, [navigate]);
 
   return (
     <Container
@@ -1159,8 +1256,16 @@ const Dashboard = () => {
         </div>
 
         <div className="w-30 grid-cols-1 gap-9">
-          <YourBusinessSection />
-          <SocialSection />
+          <YourBusinessSection
+            social={parsedSocial}
+            isLoggedIn={isLoggedIn}
+            onManageProfile={handleManageProfile}
+          />
+          <SocialSection
+            social={parsedSocial}
+            isLoggedIn={isLoggedIn}
+            onManageProfile={handleManageProfile}
+          />
           {/* <AiChatAssistantCard /> */}
           <RecentUpdatesSection />
         </div>

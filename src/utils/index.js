@@ -23,3 +23,11 @@ export * from "./apiData.js";
 
 // Core generic utilities, hooks & UI helper components
 export * from "./utils.js";
+
+// Social media & business links helpers
+export {
+  parseSocialArray,
+  formatSocialArray,
+  buildSocialUrl,
+  SOCIAL_HANDLES_CONFIG,
+} from "./social.js";

@@ -509,41 +509,250 @@ const BulkImageField = React.memo(
 );
 BulkImageField.displayName = "BulkImageField";
 
+const CustomSelectDropdown = React.memo(
+  ({
+    value,
+    onChange,
+    options = [],
+    placeholder = "Select...",
+    className = "",
+    style = {},
+  }) => {
+    const [isOpen, setIsOpen] = React.useState(false);
+    const dropdownRef = React.useRef(null);
+
+    React.useEffect(() => {
+      const handleClickOutside = (e) => {
+        if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+          setIsOpen(false);
+        }
+      };
+      if (isOpen) {
+        document.addEventListener("mousedown", handleClickOutside);
+        document.addEventListener("touchstart", handleClickOutside);
+      }
+      return () => {
+        document.removeEventListener("mousedown", handleClickOutside);
+        document.removeEventListener("touchstart", handleClickOutside);
+      };
+    }, [isOpen]);
+
+    const selectedOpt = React.useMemo(() => {
+      if (value === undefined || value === null || value === "") return null;
+      const targetVal = typeof value === "object" && value !== null
+        ? (value.id || value.productId || value._id || value.value || value.product)
+        : value;
+      const valStr = String(targetVal || "").trim().toLowerCase();
+      if (!valStr) return null;
+      return options.find((opt) => {
+        const optVal = typeof opt === "object" && opt !== null
+          ? (opt.value !== undefined ? opt.value : opt.id || opt._id || opt.productId)
+          : opt;
+        if (optVal === targetVal || String(optVal).trim().toLowerCase() === valStr) return true;
+        if (typeof opt === "object" && opt !== null) {
+          if (opt.id && String(opt.id).trim().toLowerCase() === valStr) return true;
+          if (opt._id && String(opt._id).trim().toLowerCase() === valStr) return true;
+          if (opt.value && String(opt.value).trim().toLowerCase() === valStr) return true;
+          if (opt.productId && String(opt.productId).trim().toLowerCase() === valStr) return true;
+        }
+        return false;
+      });
+    }, [options, value]);
+
+    const displayValue = React.useMemo(() => {
+      if (selectedOpt) {
+        return typeof selectedOpt === "object"
+          ? (selectedOpt.label || selectedOpt.name || selectedOpt.productName || getOptLabel(selectedOpt))
+          : selectedOpt;
+      }
+      if (!value) return placeholder;
+      if (typeof value === "string" && /^[0-9a-fA-F]{24}$/.test(value)) {
+        return placeholder;
+      }
+      return value;
+    }, [selectedOpt, value, placeholder]);
+
+    return (
+      <div
+        ref={dropdownRef}
+        className={`dropdown-box relative ${className}`.trim()}
+        style={{
+          width: "50%",
+          minHeight: "40px",
+          height: "40px",
+          borderRadius: "6px",
+          border: "1px solid #e5e7eb",
+          backgroundColor: "#fff",
+          boxSizing: "border-box",
+          ...style,
+          zIndex: isOpen ? 60 : 1,
+        }}
+      >
+        <div
+          className="flex items-center justify-between h-full px-14 cursor-pointer"
+          onClick={() => setIsOpen((prev) => !prev)}
+          style={{ height: "100%", userSelect: "none" }}
+        >
+          <p
+            className={`mini-text line-clamp1 ${selectedOpt || (value && (!/^[0-9a-fA-F]{24}$/.test(String(value)))) ? "text-dark font-500" : "text-gray"
+              }`}
+            style={{ margin: 0 }}
+          >
+            {displayValue}
+          </p>
+          <Icon
+            name="ChevronDown"
+            width="16"
+            height="16"
+            stroke="gray"
+            style={{
+              transform: isOpen ? "rotate(180deg)" : "rotate(0deg)",
+              transition: "0.2s transform ease",
+              flexShrink: 0,
+              marginLeft: "6px",
+            }}
+          />
+        </div>
+
+        {isOpen && (
+          <div
+            className="absolute z-10 mt-4 w-full bg-white rounded-5 overflow-auto border-ec"
+            style={{
+              maxHeight: 180,
+              top: "100%",
+              left: 0,
+              boxShadow: "0 4px 14px rgba(0, 0, 0, 0.1)",
+              border: "1px solid #e5e7eb",
+              borderRadius: "6px",
+              zIndex: 99,
+            }}
+          >
+            {options.length === 0 ? (
+              <div className="p-12 mini-text text-gray text-center">No options available</div>
+            ) : (
+              options.map((opt, oIdx) => {
+                const optVal = typeof opt === "object" && opt !== null
+                  ? (opt.value !== undefined ? opt.value : opt._id || opt.id)
+                  : opt;
+                const optLabel = typeof opt === "object" && opt !== null
+                  ? (opt.label || opt.name || opt.productName || optVal)
+                  : opt;
+                const isChecked = String(value) === String(optVal);
+
+                const handleSelect = (e) => {
+                  e?.stopPropagation?.();
+                  onChange?.(optVal);
+                  setIsOpen(false);
+                };
+
+                return (
+                  <div
+                    key={String(optVal) || oIdx}
+                    className="flex items-center gap-8 p-12 cursor-pointer mini-text text-gray bordb"
+                    style={{
+                      userSelect: "none",
+                      transition: "background-color 0.15s ease",
+                      borderBottom: oIdx === options.length - 1 ? "none" : "1px solid #f1f5f9",
+                      backgroundColor: isChecked ? "#f0f9ff" : "transparent",
+                      color: isChecked ? "#0284c7" : "#4b5563",
+                    }}
+                    onClick={handleSelect}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = isChecked ? "#e0f2fe" : "#f9fafb";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = isChecked ? "#f0f9ff" : "transparent";
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      readOnly
+                      style={{ pointerEvents: "none" }}
+                      className="cursor-pointer"
+                    />
+                    <span className={`flex-1 cursor-pointer ${isChecked ? "font-600 text-dark" : ""}`}>
+                      {optLabel}
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+);
+CustomSelectDropdown.displayName = "CustomSelectDropdown";
+
 const BulkInputsField = React.memo(
   ({
     value,
     onChange,
     firstInputName = "name",
     firstInputLabel = "Name",
+    firstInputType = "text",
+    firstInputOptions = [],
+    firstInputPlaceholder = "",
     secondInputName = "value",
     secondInputLabel = "Value",
+    secondInputType = "text",
+    secondInputOptions = [],
+    secondInputMin,
+    secondInputPlaceholder = "",
     addText = "Add Item",
     className = "",
     clsInput = "text-gray w-full mini-text",
     style = {},
   }) => {
     const items = React.useMemo(() => {
-      if (!Array.isArray(value)) return [{ [firstInputName]: "", [secondInputName]: "" }];
+      const defaultSecond = secondInputType === "number" ? 1 : "";
+      if (!Array.isArray(value) || value.length === 0) {
+        return [{ [firstInputName]: "", [secondInputName]: defaultSecond }];
+      }
       return value.map((it) => {
         if (typeof it === "string") {
           const idx = it.indexOf(":");
           return idx !== -1
-            ? { [firstInputName]: it.slice(0, idx).trim(), [secondInputName]: it.slice(idx + 1).trim() }
-            : { [firstInputName]: it.trim(), [secondInputName]: "" };
+            ? { [firstInputName]: it.slice(0, idx).trim(), [secondInputName]: secondInputType === "number" ? (Number(it.slice(idx + 1).trim()) || 1) : it.slice(idx + 1).trim() }
+            : { [firstInputName]: it.trim(), [secondInputName]: defaultSecond };
         }
-        return it && typeof it === "object" ? it : { [firstInputName]: "", [secondInputName]: "" };
+        if (it && typeof it === "object") {
+          const rawFirst = it[firstInputName] !== undefined ? it[firstInputName] : (it.id || it.productId || it._id);
+          const firstVal =
+            typeof rawFirst === "object" && rawFirst !== null
+              ? (rawFirst.id || rawFirst.productId || rawFirst._id || rawFirst.value || "")
+              : rawFirst;
+          const secondVal = it[secondInputName] !== undefined
+            ? it[secondInputName]
+            : defaultSecond;
+          return {
+            [firstInputName]: firstVal !== undefined && firstVal !== null ? String(firstVal) : "",
+            [secondInputName]: secondInputType === "number" ? (Number(secondVal) || 1) : String(secondVal || ""),
+          };
+        }
+        return { [firstInputName]: "", [secondInputName]: defaultSecond };
       });
-    }, [value, firstInputName, secondInputName]);
+    }, [value, firstInputName, secondInputName, secondInputType]);
 
     const handleSpecChange = (idx, keyName, newVal) => {
       const updated = [...items];
-      if (!updated[idx]) updated[idx] = { [firstInputName]: "", [secondInputName]: "" };
+      if (!updated[idx]) {
+        const defaultSecond = secondInputType === "number" ? 1 : "";
+        updated[idx] = { [firstInputName]: "", [secondInputName]: defaultSecond };
+      }
       updated[idx] = { ...updated[idx], [keyName]: newVal };
       onChange?.(updated);
     };
 
     const handleSpecAdd = () => {
-      onChange?.([...items, { [firstInputName]: "", [secondInputName]: "" }]);
+      const firstOpt = firstInputOptions?.[0];
+      const defaultFirst = firstInputType === "select" && firstOpt
+        ? (firstOpt.value !== undefined ? firstOpt.value : firstOpt._id || firstOpt.id || "")
+        : "";
+      const defaultSecond = secondInputType === "number" ? 1 : "";
+      onChange?.([...items, { [firstInputName]: defaultFirst, [secondInputName]: defaultSecond }]);
     };
 
     const handleSpecDelete = (idx) => {
@@ -559,23 +768,62 @@ const BulkInputsField = React.memo(
             <div style={{ width: 30 }} />
           </div>
           {items.map((item, idx) => (
-            <div key={idx} className="flex items-center gap-8">
-              <input
-                type="text"
-                placeholder={firstInputLabel}
-                value={item[firstInputName] || ""}
-                onChange={(e) => handleSpecChange(idx, firstInputName, e.target.value)}
-                className={clsInput}
-                style={{ ...style, width: "50%" }}
-              />
-              <input
-                type="text"
-                placeholder={secondInputLabel}
-                value={item[secondInputName] || ""}
-                onChange={(e) => handleSpecChange(idx, secondInputName, e.target.value)}
-                className={clsInput}
-                style={{ ...style, width: "50%" }}
-              />
+            <div
+              key={idx}
+              className="flex items-center gap-8 relative"
+              style={{ zIndex: items.length + 10 - idx }}
+            >
+              {firstInputType === "select" ? (
+                <CustomSelectDropdown
+                  value={item[firstInputName] || ""}
+                  onChange={(val) => handleSpecChange(idx, firstInputName, val)}
+                  options={firstInputOptions || []}
+                  placeholder={firstInputPlaceholder || `Select ${firstInputLabel}...`}
+                  style={{ ...style, width: "100%" }}
+                />
+              ) : (
+                <input
+                  type={firstInputType || "text"}
+                  placeholder={firstInputPlaceholder || firstInputLabel}
+                  value={item[firstInputName] || ""}
+                  onChange={(e) => handleSpecChange(idx, firstInputName, e.target.value)}
+                  className={clsInput}
+                  style={{ ...style, width: "50%" }}
+                />
+              )}
+
+              {secondInputType === "number" ? (
+                <input
+                  type="number"
+                  min={secondInputMin !== undefined ? secondInputMin : 1}
+                  placeholder={secondInputPlaceholder || secondInputLabel}
+                  value={item[secondInputName] !== undefined && item[secondInputName] !== null ? item[secondInputName] : 1}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    handleSpecChange(idx, secondInputName, val === "" ? "" : Number(val));
+                  }}
+                  className={clsInput}
+                  style={{ ...style, width: "50%" }}
+                />
+              ) : secondInputType === "select" ? (
+                <CustomSelectDropdown
+                  value={item[secondInputName] || ""}
+                  onChange={(val) => handleSpecChange(idx, secondInputName, val)}
+                  options={secondInputOptions || []}
+                  placeholder={secondInputPlaceholder || `Select ${secondInputLabel}...`}
+                  style={{ ...style, width: "50%" }}
+                />
+              ) : (
+                <input
+                  type={secondInputType || "text"}
+                  placeholder={secondInputPlaceholder || secondInputLabel}
+                  value={item[secondInputName] || ""}
+                  onChange={(e) => handleSpecChange(idx, secondInputName, e.target.value)}
+                  className={clsInput}
+                  style={{ ...style, width: "50%" }}
+                />
+              )}
+
               <Button
                 type="button"
                 version="icon"
@@ -1321,73 +1569,77 @@ const Fields = React.memo(
                 style={{ display: "none" }}
                 aria-label={label || "Drag and drop file upload"}
               />
-              {value && Array.isArray(value) && value.length > 0 && (
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="flex flex-column gap-8"
-                  style={{ marginTop: "16px", textAlign: "left", pointerEvents: "auto" }}
-                >
-                  <div className="font-600" style={{ fontSize: "12px", color: "#4b5563" }}>
-                    Selected Files ({value.length})
-                  </div>
-                  {value.map((file, index) => {
-                    const isFileObj = file instanceof File || (typeof Blob !== "undefined" && file instanceof Blob);
-                    const isImg = isFileObj && file.type?.startsWith("image/");
-                    const isStr = typeof file === "string" && file.trim();
-                    const previewUrl = isImg
-                      ? URL.createObjectURL(file)
-                      : isStr
-                      ? resolveImagePath(file)
-                      : null;
-                    const displayName = isFileObj
-                      ? (file.name || "Uploaded file")
-                      : isStr
-                      ? (file.startsWith("data:") ? "Cover Image" : file.split("/").pop() || "Image")
-                      : "Selected File";
+              {(() => {
+                const filesList = Array.isArray(value) ? value : (value ? [value] : []);
+                if (!filesList.length) return null;
+                return (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="flex flex-column gap-8"
+                    style={{ marginTop: "16px", textAlign: "left", pointerEvents: "auto" }}
+                  >
+                    <div className="font-600" style={{ fontSize: "12px", color: "#4b5563" }}>
+                      Selected Files ({filesList.length})
+                    </div>
+                    {filesList.map((file, index) => {
+                      const isFileObj = file instanceof File || (typeof Blob !== "undefined" && file instanceof Blob);
+                      const isImg = isFileObj && file.type?.startsWith("image/");
+                      const isStr = typeof file === "string" && file.trim();
+                      const previewUrl = isImg
+                        ? URL.createObjectURL(file)
+                        : isStr
+                          ? resolveImagePath(file)
+                          : null;
+                      const displayName = isFileObj
+                        ? (file.name || "Uploaded file")
+                        : isStr
+                          ? (file.startsWith("data:") ? "Cover Image" : file.split("/").pop() || "Image")
+                          : "Selected File";
 
-                    return (
-                      <div
-                        key={index}
-                        className="flex items-center justify-between bg-white mini-text"
-                        style={{ border: "1px solid #e5e7eb", borderRadius: "8px", padding: "8px 12px", color: "#1f2937" }}
-                      >
-                        <div className="flex items-center gap-8" style={{ overflow: "hidden" }}>
-                          {previewUrl ? (
-                            <img
-                              src={previewUrl}
-                              alt="preview"
-                              style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }}
-                            />
-                          ) : (
-                            <Icon name="File" width="16" height="16" stroke="currentColor" style={{ color: "#6b7280", flexShrink: 0 }} />
-                          )}
-                          <span style={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap" }}>
-                            {displayName}
-                          </span>
-                          {isFileObj && file.size ? (
-                            <span style={{ color: "#9ca3af", fontSize: "11px", flexShrink: 0 }}>
-                              ({(file.size / 1024).toFixed(1)} KB)
-                            </span>
-                          ) : null}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const newFiles = [...value];
-                            newFiles.splice(index, 1);
-                            onChange?.(newFiles);
-                          }}
-                          className="flex items-center justify-center cursor-pointer border-0"
-                          style={{ background: "none", color: "#9ca3af", padding: "4px", borderRadius: "4px" }}
-                          title="Remove file"
+                      return (
+                        <div
+                          key={index}
+                          className="flex items-center justify-between bg-white mini-text"
+                          style={{ border: "1px solid #e5e7eb", borderRadius: "8px", padding: "8px 12px", color: "#1f2937" }}
                         >
-                          <Icon name="Close" width="14" height="14" stroke="currentColor" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                          <div className="flex items-center gap-8" style={{ overflow: "hidden" }}>
+                            {previewUrl ? (
+                              <img
+                                src={previewUrl}
+                                alt="preview"
+                                style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }}
+                              />
+                            ) : (
+                              <Icon name="File" width="16" height="16" stroke="currentColor" style={{ color: "#6b7280", flexShrink: 0 }} />
+                            )}
+                            <span style={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap" }}>
+                              {displayName}
+                            </span>
+                            {isFileObj && file.size ? (
+                              <span style={{ color: "#9ca3af", fontSize: "11px", flexShrink: 0 }}>
+                                ({(file.size / 1024).toFixed(1)} KB)
+                              </span>
+                            ) : null}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const newFiles = [...filesList];
+                              newFiles.splice(index, 1);
+                              onChange?.(newFiles);
+                            }}
+                            className="flex items-center justify-center cursor-pointer border-0"
+                            style={{ background: "none", color: "#9ca3af", padding: "4px", borderRadius: "4px" }}
+                            title="Remove file"
+                          >
+                            <Icon name="Close" width="14" height="14" stroke="currentColor" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
               {value && typeof value === "string" && value.trim() && (
                 <div
                   onClick={(e) => e.stopPropagation()}
@@ -1712,8 +1964,15 @@ const Fields = React.memo(
               onChange={onChange}
               firstInputName={props.firstInputName}
               firstInputLabel={props.firstInputLabel}
+              firstInputType={props.firstInputType}
+              firstInputOptions={props.firstInputOptions || props.options}
+              firstInputPlaceholder={props.firstInputPlaceholder}
               secondInputName={props.secondInputName}
               secondInputLabel={props.secondInputLabel}
+              secondInputType={props.secondInputType}
+              secondInputOptions={props.secondInputOptions}
+              secondInputMin={props.secondInputMin}
+              secondInputPlaceholder={props.secondInputPlaceholder}
               addText={props.addText}
               clsInput={clsInput}
               className={className}

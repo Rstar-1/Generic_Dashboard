@@ -207,13 +207,15 @@ const commonTableColumns = [
     header: "Created Date",
     accessor: "createdAt",
     ui: "date",
-    style: { minWidth: "120px" },
+    dateFormat: "datetime-long",
+    style: { minWidth: "175px" },
   },
   {
     header: "Updated Date",
     accessor: "updatedAt",
     ui: "date",
-    style: { minWidth: "120px" },
+    dateFormat: "datetime-long",
+    style: { minWidth: "175px" },
   },
   {
     header: "Actions",
@@ -473,9 +475,9 @@ const ordersLeadsColumns = [
   },
   {
     header: "Products",
-    accessor: "productNames",
-    ui: "text",
-    style: { minWidth: "140px" },
+    accessor: "products",
+    ui: "lead-products",
+    style: { minWidth: "180px" },
   },
   {
     header: "Quantity",
@@ -523,9 +525,9 @@ const leadsTableColumns = [
   },
   {
     header: "Products",
-    accessor: "productNames",
-    ui: "text",
-    style: { minWidth: "140px" },
+    accessor: "products",
+    ui: "lead-products",
+    style: { minWidth: "180px" },
   },
   {
     header: "Quantity",

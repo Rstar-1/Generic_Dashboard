@@ -74,6 +74,7 @@ export const normalizeUser = (u) => {
     rolename: roleName,
     roleId: u.roleId?._id || u.roleId || null,
     roleObj: typeof u.roleId === "object" ? u.roleId : null,
+    clientKey: u.clientKey || null,
     image: normalizedImg,
     avatar: normalizedImg,
     address: Array.isArray(u.address) ? u.address : [],

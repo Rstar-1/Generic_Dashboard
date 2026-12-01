@@ -18,7 +18,11 @@ import {
   setCurrentUser,
   resolveImagePath,
   fileToBase64,
+  parseSocialArray,
+  formatSocialArray,
+  SOCIAL_HANDLES_CONFIG,
 } from "../../utils";
+export { parseSocialArray, formatSocialArray };
 import { useRoles } from "../../feature/roleSlice";
 import { useUsers } from "../../feature/userSlice";
 
@@ -64,9 +68,10 @@ export const parseAddressString = (addrStr) => {
         apt: addrStr.apt || addrStr.line2 || "",
         city: addrStr.city || "",
         state: addrStr.state || "",
+        pincode: addrStr.pincode || addrStr.pin || addrStr.zip || addrStr.postalCode || "",
       };
     }
-    return { street: "", apt: "", city: "", state: "" };
+    return { street: "", apt: "", city: "", state: "", pincode: "" };
   }
   const trimmed = addrStr.trim();
   if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
@@ -77,16 +82,37 @@ export const parseAddressString = (addrStr) => {
         apt: obj.apt || obj.line2 || "",
         city: obj.city || "",
         state: obj.state || "",
+        pincode: obj.pincode || obj.pin || obj.zip || obj.postalCode || "",
       };
     } catch { }
   }
   const parts = trimmed.split(",").map((s) => s.trim());
-  if (parts.length >= 4) {
+  if (parts.length >= 5) {
     return {
-      street: parts.slice(0, parts.length - 3).join(", "),
-      apt: parts[parts.length - 3] || "",
-      city: parts[parts.length - 2] || "",
-      state: parts[parts.length - 1] || "",
+      street: parts.slice(0, parts.length - 4).join(", "),
+      apt: parts[parts.length - 4] || "",
+      city: parts[parts.length - 3] || "",
+      state: parts[parts.length - 2] || "",
+      pincode: parts[parts.length - 1] || "",
+    };
+  }
+  if (parts.length === 4) {
+    const lastPart = parts[parts.length - 1];
+    if (/^\d{5,6}$/.test(lastPart) || (/^[A-Za-z0-9\s-]{4,8}$/.test(lastPart) && !isNaN(Number(lastPart)))) {
+      return {
+        street: parts[0] || "",
+        apt: "",
+        city: parts[1] || "",
+        state: parts[2] || "",
+        pincode: parts[3] || "",
+      };
+    }
+    return {
+      street: parts[0] || "",
+      apt: parts[1] || "",
+      city: parts[2] || "",
+      state: parts[3] || "",
+      pincode: "",
     };
   }
   if (parts.length === 3) {
@@ -95,6 +121,7 @@ export const parseAddressString = (addrStr) => {
       apt: "",
       city: parts[1] || "",
       state: parts[2] || "",
+      pincode: "",
     };
   }
   if (parts.length === 2) {
@@ -103,6 +130,7 @@ export const parseAddressString = (addrStr) => {
       apt: "",
       city: parts[1] || "",
       state: "",
+      pincode: "",
     };
   }
   return {
@@ -110,74 +138,18 @@ export const parseAddressString = (addrStr) => {
     apt: "",
     city: "",
     state: "",
+    pincode: "",
   };
 };
 
 export const formatAddressString = (addr) => {
   if (!addr) return "";
   if (typeof addr === "string") return addr.trim();
-  const { street = "", apt = "", city = "", state = "" } = addr;
-  return [street, apt, city, state]
+  const { street = "", apt = "", city = "", state = "", pincode = "" } = addr;
+  return [street, apt, city, state, pincode]
     .map((s) => (s || "").trim())
     .filter(Boolean)
     .join(", ");
-};
-
-/**
- * Social media parsing and serialization helpers
- * Parses stored array of [{ field: value }] into an object and formats form object back into array
- */
-export const parseSocialArray = (social) => {
-  const result = {
-    website: "",
-    gst: "",
-    instagram: "",
-    whatsapp: "",
-    facebook: "",
-    linkedin: "",
-    twitter: "",
-    youtube: "",
-  };
-  if (!social) return result;
-  let arr = social;
-  if (typeof social === "string") {
-    try {
-      arr = JSON.parse(social);
-    } catch {
-      return result;
-    }
-  }
-  if (Array.isArray(arr)) {
-    arr.forEach((item) => {
-      if (!item || typeof item !== "object") return;
-      if ("field" in item && "value" in item) {
-        const k = String(item.field || "").trim().toLowerCase();
-        if (k) result[k] = String(item.value || "").trim();
-      } else {
-        Object.entries(item).forEach(([k, v]) => {
-          const cleanK = String(k || "").trim().toLowerCase();
-          if (cleanK) result[cleanK] = String(v || "").trim();
-        });
-      }
-    });
-  } else if (typeof arr === "object") {
-    Object.entries(arr).forEach(([k, v]) => {
-      const cleanK = String(k || "").trim().toLowerCase();
-      if (cleanK) result[cleanK] = String(v || "").trim();
-    });
-  }
-  return result;
-};
-
-export const formatSocialArray = (socialObj) => {
-  if (!socialObj || typeof socialObj !== "object") return [];
-  const fields = ["website", "gst", "instagram", "whatsapp", "facebook", "linkedin", "twitter", "youtube"];
-  return fields
-    .map((f) => {
-      const val = (socialObj[f] || "").trim();
-      return val ? { [f]: val } : null;
-    })
-    .filter(Boolean);
 };
 
 /**
@@ -350,6 +322,96 @@ PasswordSection.displayName = "PasswordSection";
 /**
  * 3. Address Section
  */
+let addressIdSeq = 0;
+const toAddressItem = (addr, idx = 0) => {
+  const parsed = parseAddressString(addr);
+  return {
+    _key: `addr_${idx}_${++addressIdSeq}`,
+    ...parsed,
+  };
+};
+
+const AddressCard = React.memo(({ index, initialData, onFieldChange, onRemove, canRemove }) => {
+  const fields = useMemo(
+    () => [
+      {
+        name: "street",
+        label: "Street Address / Line 1",
+        type: "text",
+        placeholder: "Street Number / Line 1",
+        defaultValue: initialData?.street || "",
+        validation: { required: true },
+      },
+      {
+        name: "apt",
+        label: "Apt / House Number / Line 2",
+        type: "text",
+        placeholder: "Apt / House Number",
+        defaultValue: initialData?.apt || "",
+      },
+      {
+        name: "city",
+        label: "City",
+        type: "text",
+        placeholder: "City",
+        defaultValue: initialData?.city || "",
+        validation: { required: true },
+      },
+      {
+        name: "state",
+        label: "State / Region",
+        type: "text",
+        placeholder: "State",
+        defaultValue: initialData?.state || "",
+        validation: { required: true },
+      },
+      {
+        name: "pincode",
+        label: "Pincode",
+        type: "text",
+        placeholder: "e.g. 400001",
+        defaultValue: initialData?.pincode || "",
+      },
+    ],
+    // Only recompute if this card instance's identity changes, keeping FormBuilder mounted and responsive
+    [initialData?._key]
+  );
+
+  return (
+    <div className="bg-forth p-20 rounded-5">
+      <div className="flex items-center justify-between mb-15">
+        <h5 className="headmini-text text-dark font-600">
+          {index === 0 ? "Address 1 (Primary)" : `Address ${index + 1}`}
+        </h5>
+        {canRemove && (
+          <Button
+            type="button"
+            version="icon"
+            bg="transparent"
+            color="danger"
+            icon="Trash"
+            iconWidth="16"
+            iconHeight="16"
+            title="Remove Address"
+            onClick={() => onRemove(index)}
+          />
+        )}
+      </div>
+      <FormBuilder
+        col="1"
+        smcol="1"
+        fields={fields}
+        showButton={false}
+        showSubmitButton={false}
+        onChange={(name, value, updatedForm) =>
+          onFieldChange(index, name, value, updatedForm)
+        }
+      />
+    </div>
+  );
+});
+AddressCard.displayName = "AddressCard";
+
 const AddressSection = React.memo(({ profile, onUpdateAddress, saving }) => {
   const rawAddresses = useMemo(() => {
     if (Array.isArray(profile.address) && profile.address.length > 0) {
@@ -361,53 +423,69 @@ const AddressSection = React.memo(({ profile, onUpdateAddress, saving }) => {
     return [""];
   }, [profile.address]);
 
-  const [addressList, setAddressList] = useState(() => rawAddresses.map(parseAddressString));
+  const [addressList, setAddressList] = useState(() =>
+    rawAddresses.map((a, i) => toAddressItem(a, i))
+  );
+
+  const addressListRef = useRef(addressList);
+  addressListRef.current = addressList;
 
   useEffect(() => {
-    setAddressList(rawAddresses.map(parseAddressString));
+    const next = rawAddresses.map((a, i) => toAddressItem(a, i));
+    setAddressList(next);
+    addressListRef.current = next;
   }, [rawAddresses]);
 
   const handleAddAddress = useCallback(() => {
-    setAddressList((prev) => [...prev, { street: "", apt: "", city: "", state: "" }]);
+    const newItem = toAddressItem({}, addressListRef.current.length);
+    const updated = [...addressListRef.current, newItem];
+    addressListRef.current = updated;
+    setAddressList(updated);
   }, []);
 
   const handleRemoveAddress = useCallback(
     async (idx) => {
-      const nextList = addressList.filter((_, i) => i !== idx);
-      const finalList = nextList.length > 0 ? nextList : [{ street: "", apt: "", city: "", state: "" }];
+      const nextList = addressListRef.current.filter((_, i) => i !== idx);
+      const finalList = nextList.length > 0 ? nextList : [toAddressItem({}, 0)];
+      addressListRef.current = finalList;
       setAddressList(finalList);
 
       const stringArray = finalList.map(formatAddressString).filter(Boolean);
       await onUpdateAddress(stringArray);
     },
-    [addressList, onUpdateAddress]
+    [onUpdateAddress]
   );
 
   const handleFieldChange = useCallback((index, fieldName, value, updatedForm) => {
-    setAddressList((prev) => {
-      const next = [...prev];
-      next[index] = {
-        ...(next[index] || {}),
+    if (addressListRef.current[index]) {
+      addressListRef.current[index] = {
+        ...addressListRef.current[index],
         ...(updatedForm || {}),
         [fieldName]: value,
       };
-      return next;
-    });
+    }
   }, []);
 
   const handleSaveAllAddresses = useCallback(async () => {
-    for (let i = 0; i < addressList.length; i++) {
-      const a = addressList[i];
-      const hasAnyField = Boolean(a.street?.trim() || a.apt?.trim() || a.city?.trim() || a.state?.trim());
+    const currentList = addressListRef.current;
+    for (let i = 0; i < currentList.length; i++) {
+      const a = currentList[i];
+      const hasAnyField = Boolean(
+        a.street?.trim() ||
+        a.apt?.trim() ||
+        a.city?.trim() ||
+        a.state?.trim() ||
+        a.pincode?.trim()
+      );
       if (hasAnyField && (!a.street?.trim() || !a.city?.trim() || !a.state?.trim())) {
         showToast(`Please complete required fields (Street, City, State) in Address ${i + 1}`, "warning");
         return;
       }
     }
 
-    const stringArray = addressList.map(formatAddressString).filter(Boolean);
+    const stringArray = currentList.map(formatAddressString).filter(Boolean);
     await onUpdateAddress(stringArray);
-  }, [addressList, onUpdateAddress]);
+  }, [onUpdateAddress]);
 
   return (
     <div>
@@ -418,7 +496,7 @@ const AddressSection = React.memo(({ profile, onUpdateAddress, saving }) => {
             <h3 className="title-text font-600 text-dark">Address Information</h3>
           </div>
           <p className="small-text text-gray font-400 mt-3">
-            Manage your residential street, apartment, city, and state information.
+            Manage your residential street, apartment, city, state, and pincode information.
           </p>
         </div>
         <Button
@@ -433,75 +511,16 @@ const AddressSection = React.memo(({ profile, onUpdateAddress, saving }) => {
 
       <div className="mt-8 bg-white p-15 rounded-5">
         <div className="grid-cols-2 sm-grid-cols-1 gap-12">
-          {addressList.map((addrObj, index) => {
-            const fields = [
-              {
-                name: "street",
-                label: "Street Address / Line 1",
-                type: "text",
-                placeholder: "Street Number / Line 1",
-                defaultValue: addrObj.street || "",
-                validation: { required: true },
-              },
-              {
-                name: "apt",
-                label: "Apt / House Number / Line 2",
-                type: "text",
-                placeholder: "Apt / House Number",
-                defaultValue: addrObj.apt || "",
-              },
-              {
-                name: "city",
-                label: "City",
-                type: "text",
-                placeholder: "City",
-                defaultValue: addrObj.city || "",
-                validation: { required: true },
-              },
-              {
-                name: "state",
-                label: "State / Region",
-                type: "text",
-                placeholder: "State",
-                defaultValue: addrObj.state || "",
-                validation: { required: true },
-              },
-            ];
-
-            return (
-              <div key={`address-card-${index}`} className="bg-forth p-20 rounded-5">
-                <div className="flex items-center justify-between mb-15">
-                  <h5 className="headmini-text text-dark font-600">
-                    {index === 0 ? "Address 1 (Primary)" : `Address ${index + 1}`}
-                  </h5>
-                  {addressList.length > 1 && (
-                    <Button
-                      type="button"
-                      version="icon"
-                      bg="transparent"
-                      color="danger"
-                      icon="Trash"
-                      iconWidth="16"
-                      iconHeight="16"
-                      title="Remove Address"
-                      onClick={() => handleRemoveAddress(index)}
-                    />
-                  )}
-                </div>
-                <FormBuilder
-                  key={`form-builder-addr-${index}-${addrObj.street}-${addrObj.city}`}
-                  col="1"
-                  smcol="1"
-                  fields={fields}
-                  showButton={false}
-                  showSubmitButton={false}
-                  onChange={(name, value, updatedForm) =>
-                    handleFieldChange(index, name, value, updatedForm)
-                  }
-                />
-              </div>
-            );
-          })}
+          {addressList.map((addrObj, index) => (
+            <AddressCard
+              key={addrObj._key}
+              index={index}
+              initialData={addrObj}
+              onFieldChange={handleFieldChange}
+              onRemove={handleRemoveAddress}
+              canRemove={addressList.length > 1}
+            />
+          ))}
         </div>
 
         <div className="mt-20">
@@ -531,6 +550,11 @@ const SocialSection = React.memo(({ profile, onUpdateSocial, saving }) => {
   useEffect(() => {
     setFormData(parsedSocial);
   }, [parsedSocial]);
+
+  const activeSocialHandles = useMemo(
+    () => SOCIAL_HANDLES_CONFIG.filter((item) => Boolean(String(formData[item.key] || "").trim())),
+    [formData]
+  );
 
   const socialFields = useMemo(
     () => [
@@ -624,7 +648,7 @@ const SocialSection = React.memo(({ profile, onUpdateSocial, saving }) => {
       <div className="mt-8 bg-white p-15 rounded-5">
         <div className="bg-forth p-20 rounded-5">
           <FormBuilder
-            col="2"
+            col="3"
             smcol="1"
             fields={socialFields}
             onChange={handleFormChange}
@@ -638,33 +662,28 @@ const SocialSection = React.memo(({ profile, onUpdateSocial, saving }) => {
           />
         </div>
 
-        {/* Visual Cards Matching User Uploaded Design */}
-        <div className="mt-20 border-t pt-20">
-          {/* Your Business */}
+        <div className="mt-35">
           <div>
-            <h4 className="mid-text font-600 text-dark mb-12">Your Business</h4>
-            <div className="bg-white rounded-5 border-ec overflow-hidden">
+            <h4 className="mid-text uppercase font-600 text-dark">Your Business</h4>
+            <div className="grid-cols-3 gap-12 py-20">
               {formData.website ? (
                 <a
                   href={formData.website.startsWith("http") ? formData.website : `https://${formData.website}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center justify-between p-12 hover:bg-forth transition-all"
+                  className="flex items-center gap-12 pb-10 bordb"
                 >
-                  <div className="flex items-center gap-12">
-                    <div
-                      className="flex items-center justify-center rounded-8 text-white"
-                      style={{ width: "48px", height: "48px", background: "#1e293b", flexShrink: 0 }}
-                    >
-                      <Icon name="Globe" width="22" height="22" stroke="white" />
+                  <div
+                    className="icon-lg text-white bg-primary rounded-5"
+                  >
+                    <Icon name="Globe" width="22" height="22" stroke="white" />
+                  </div>
+                  <div className="w-80">
+                    <div className="flex items-center gap-6">
+                      <h6 className="font-600 text-dark headmini-text">{formData.website}</h6>
+                      <Icon name="ExternalLink" width="14" height="14" stroke="#94a3b8" />
                     </div>
-                    <div>
-                      <div className="flex items-center gap-6">
-                        <span className="font-600 text-dark headmini-text">{formData.website}</span>
-                        <Icon name="ExternalLink" width="14" height="14" stroke="#94a3b8" />
-                      </div>
-                      <p className="mini-text text-gray font-400">Website</p>
-                    </div>
+                    <p className="mini-text text-gray font-400">Website</p>
                   </div>
                 </a>
               ) : (
@@ -672,15 +691,15 @@ const SocialSection = React.memo(({ profile, onUpdateSocial, saving }) => {
               )}
 
               {formData.gst && (
-                <div className="flex items-center gap-12 p-12 border-t border-ec">
+                <div
+                  className="flex items-center gap-12 pb-10 bordb">
                   <div
-                    className="flex items-center justify-center rounded-8 text-white"
-                    style={{ width: "48px", height: "48px", background: "#334155", flexShrink: 0 }}
+                    className="icon-lg text-white bg-primary rounded-5"
                   >
-                    <Icon name="FileText" width="20" height="20" stroke="white" />
+                    <Icon name="File" width="20" height="20" stroke="white" />
                   </div>
-                  <div>
-                    <span className="font-600 text-dark headmini-text">{formData.gst}</span>
+                  <div className="w-80">
+                    <h6 className="font-600 text-dark headmini-text">{formData.gst}</h6>
                     <p className="mini-text text-gray font-400">GST Registration</p>
                   </div>
                 </div>
@@ -688,175 +707,36 @@ const SocialSection = React.memo(({ profile, onUpdateSocial, saving }) => {
             </div>
           </div>
 
-          {/* Social Handles */}
-          <div className="mt-20">
-            <h4 className="mid-text font-600 text-dark mb-12">Social Handles</h4>
-            <div className="bg-white rounded-5 border-ec overflow-hidden flex flex-col">
-              {/* Instagram */}
-              {formData.instagram && (
-                <a
-                  href={formData.instagram.startsWith("http") ? formData.instagram : `https://instagram.com/${formData.instagram.replace(/^@/, '')}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between p-12 hover:bg-forth transition-all bordb"
-                >
-                  <div className="flex items-center gap-12">
-                    <div
-                      className="flex items-center justify-center rounded-8 text-white"
-                      style={{
-                        width: "48px",
-                        height: "48px",
-                        background: "linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%)",
-                        flexShrink: 0,
-                      }}
+          <div className="">
+            <h4 className="mid-text uppercase font-600 text-dark">Social Handles</h4>
+            {activeSocialHandles.length > 0 ? (
+              <div className="grid-cols-3 gap-12  py-20">
+                {activeSocialHandles.map(({ key, label, icon, bgClass, getHref }) => {
+                  const val = String(formData[key] || "").trim();
+                  return (
+                    <a
+                      key={key}
+                      href={getHref(val)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-12 pb-10 bordb"
                     >
-                      <Icon name="Instagram" width="22" height="22" fill="white" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-6">
-                        <span className="font-600 text-dark headmini-text">{formData.instagram}</span>
-                        <Icon name="ExternalLink" width="14" height="14" stroke="#94a3b8" />
+                      <div className={`icon-lg text-white ${bgClass} rounded-5`} style={{ flexShrink: 0 }}>
+                        <Icon name={icon} width="22" height="22" fill="white" />
                       </div>
-                      <p className="mini-text text-gray font-400">Instagram</p>
-                    </div>
-                  </div>
-                </a>
-              )}
-
-              {/* Facebook */}
-              {formData.facebook && (
-                <a
-                  href={formData.facebook.startsWith("http") ? formData.facebook : `https://facebook.com/${formData.facebook}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between p-12 hover:bg-forth transition-all bordb"
-                >
-                  <div className="flex items-center gap-12">
-                    <div
-                      className="flex items-center justify-center rounded-8 text-white"
-                      style={{ width: "48px", height: "48px", background: "#1877f2", flexShrink: 0 }}
-                    >
-                      <Icon name="Facebook" width="22" height="22" fill="white" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-6">
-                        <span className="font-600 text-dark headmini-text">{formData.facebook}</span>
-                        <Icon name="ExternalLink" width="14" height="14" stroke="#94a3b8" />
+                      <div className="w-80">
+                        <h6 className="font-600 text-dark headmini-text line-clamp1">{val}</h6>
+                        <p className="mini-text text-gray font-400">{label}</p>
                       </div>
-                      <p className="mini-text text-gray font-400">Facebook</p>
-                    </div>
-                  </div>
-                </a>
-              )}
-
-              {/* YouTube */}
-              {formData.youtube && (
-                <a
-                  href={formData.youtube.startsWith("http") ? formData.youtube : `https://youtube.com/${formData.youtube.startsWith("@") ? formData.youtube : `@${formData.youtube}`}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between p-12 hover:bg-forth transition-all bordb"
-                >
-                  <div className="flex items-center gap-12">
-                    <div
-                      className="flex items-center justify-center rounded-8 text-white"
-                      style={{ width: "48px", height: "48px", background: "#ff0000", flexShrink: 0 }}
-                    >
-                      <Icon name="YouTube" width="22" height="22" fill="white" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-6">
-                        <span className="font-600 text-dark headmini-text">{formData.youtube}</span>
-                        <Icon name="ExternalLink" width="14" height="14" stroke="#94a3b8" />
-                      </div>
-                      <p className="mini-text text-gray font-400">Youtube</p>
-                    </div>
-                  </div>
-                </a>
-              )}
-
-              {/* WhatsApp */}
-              {formData.whatsapp && (
-                <a
-                  href={formData.whatsapp.startsWith("http") ? formData.whatsapp : `https://wa.me/${formData.whatsapp.replace(/\D/g, "")}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between p-12 hover:bg-forth transition-all bordb"
-                >
-                  <div className="flex items-center gap-12">
-                    <div
-                      className="flex items-center justify-center rounded-8 text-white"
-                      style={{ width: "48px", height: "48px", background: "#22c55e", flexShrink: 0 }}
-                    >
-                      <Icon name="WhatsApp" width="22" height="22" fill="white" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-6">
-                        <span className="font-600 text-dark headmini-text">{formData.whatsapp}</span>
-                        <Icon name="ExternalLink" width="14" height="14" stroke="#94a3b8" />
-                      </div>
-                      <p className="mini-text text-gray font-400">WhatsApp</p>
-                    </div>
-                  </div>
-                </a>
-              )}
-
-              {/* LinkedIn */}
-              {formData.linkedin && (
-                <a
-                  href={formData.linkedin.startsWith("http") ? formData.linkedin : `https://linkedin.com/in/${formData.linkedin}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between p-12 hover:bg-forth transition-all bordb"
-                >
-                  <div className="flex items-center gap-12">
-                    <div
-                      className="flex items-center justify-center rounded-8 text-white"
-                      style={{ width: "48px", height: "48px", background: "#0a66c2", flexShrink: 0 }}
-                    >
-                      <Icon name="LinkedIn" width="22" height="22" fill="white" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-6">
-                        <span className="font-600 text-dark headmini-text">{formData.linkedin}</span>
-                        <Icon name="ExternalLink" width="14" height="14" stroke="#94a3b8" />
-                      </div>
-                      <p className="mini-text text-gray font-400">LinkedIn</p>
-                    </div>
-                  </div>
-                </a>
-              )}
-
-              {/* Twitter */}
-              {formData.twitter && (
-                <a
-                  href={formData.twitter.startsWith("http") ? formData.twitter : `https://x.com/${formData.twitter.replace(/^@/, '')}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-between p-12 hover:bg-forth transition-all"
-                >
-                  <div className="flex items-center gap-12">
-                    <div
-                      className="flex items-center justify-center rounded-8 text-white"
-                      style={{ width: "48px", height: "48px", background: "#0f172a", flexShrink: 0 }}
-                    >
-                      <Icon name="Twitter" width="22" height="22" fill="white" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-6">
-                        <span className="font-600 text-dark headmini-text">{formData.twitter}</span>
-                        <Icon name="ExternalLink" width="14" height="14" stroke="#94a3b8" />
-                      </div>
-                      <p className="mini-text text-gray font-400">Twitter / X</p>
-                    </div>
-                  </div>
-                </a>
-              )}
-
-              {!formData.instagram && !formData.facebook && !formData.youtube && !formData.whatsapp && !formData.linkedin && !formData.twitter && (
-                <div className="p-15 text-gray mini-text italic">No social handles added yet. Enter your handles above and click Update Social Media.</div>
-              )}
-            </div>
+                    </a>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-20 text-gray mini-text">
+                No social handles added yet. Enter your handles above and click Update Social Media.
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1016,7 +896,7 @@ const Profile = () => {
         try {
           const parsed = JSON.parse(u.social);
           if (Array.isArray(parsed)) socialList = parsed;
-        } catch {}
+        } catch { }
       } else if (u.social && typeof u.social === "object") {
         socialList = Object.entries(u.social).map(([k, v]) => ({ [k]: v }));
       }

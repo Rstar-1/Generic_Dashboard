@@ -51,16 +51,31 @@ export const normalizeLead = (l) => {
 
   const productsList = Array.isArray(l.products) ? l.products : l.products ? [l.products] : [];
   const productNames = productsList
-    .map((p) => (typeof p === "object" && p !== null ? (p.productName || p.name || p.id) : String(p)))
+    .map((p) => {
+      if (p && typeof p === "object") {
+        const prod = p.product || p;
+        const pName = prod?.productName || prod?.name || prod?.id || "";
+        const qtyStr = p.quantity !== undefined && p.quantity !== null ? ` (x${p.quantity})` : "";
+        return pName ? `${pName}${qtyStr}` : "";
+      }
+      return String(p || "");
+    })
     .filter(Boolean)
     .join(", ");
+
+  const totalCalculatedQty = productsList.reduce((sum, p) => {
+    if (p && typeof p === "object" && p.quantity !== undefined && p.quantity !== null) {
+      return sum + (Number(p.quantity) || 0);
+    }
+    return sum;
+  }, 0);
 
   const name = isProduct
     ? (l.name && l.name !== "Product Lead" ? l.name : (productNames || "Product Lead"))
     : (l.name || "-");
 
   const quantity = isProduct
-    ? (l.quantity !== undefined && l.quantity !== null && l.quantity !== "" ? Number(l.quantity) : 1)
+    ? (totalCalculatedQty > 0 ? totalCalculatedQty : (l.quantity !== undefined && l.quantity !== null && l.quantity !== "" ? Number(l.quantity) : 1))
     : "-";
 
   return {

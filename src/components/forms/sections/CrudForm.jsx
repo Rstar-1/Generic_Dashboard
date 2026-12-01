@@ -262,6 +262,8 @@ export const getLeadFormFields = ({
     vendorOptions = [],
     selectedCategory,
     onCategoryChange,
+    selectedVendor,
+    onVendorChange,
 } = {}) => {
     const statusField = getPublishedStatusField(editingLead, userRole);
     const currentCategory = (selectedCategory || editingLead?.category || "enquiry").toLowerCase();
@@ -285,6 +287,17 @@ export const getLeadFormFields = ({
     };
 
     const vendorField = getVendorSelectField(editingLead, userRole, vendorOptions);
+    if (vendorField) {
+        if (selectedVendor !== undefined && selectedVendor !== null) {
+            vendorField.value = selectedVendor;
+        }
+        if (onVendorChange) {
+            vendorField.onChange = (val) => {
+                const nextVal = typeof val === "object" ? (val?.value || val?.target?.value) : val;
+                onVendorChange(nextVal);
+            };
+        }
+    }
 
     const nameField = {
         name: "name",
@@ -321,30 +334,61 @@ export const getLeadFormFields = ({
         placeholder: "e.g. Mumbai, Maharashtra",
     };
 
-    const productsDefaultVal = Array.isArray(editingLead?.products)
-        ? editingLead.products.map((p) => p?._id || p?.id || p)
-        : editingLead?.products ? [editingLead.products] : [];
+    let productsArrayDefaultVal = [];
+    if (Array.isArray(editingLead?.products) && editingLead.products.length > 0) {
+        productsArrayDefaultVal = editingLead.products.map((item) => {
+            if (item && typeof item === "object") {
+                const prod = item.product !== undefined ? item.product : item;
+                const prodId =
+                    typeof prod === "object" && prod !== null
+                        ? (prod.id || prod.productId || prod._id || prod.value)
+                        : (item.productId || item.id || prod);
+                const qty = item.quantity !== undefined ? item.quantity : (editingLead?.quantity || 1);
+                return {
+                    product: prodId ? String(prodId) : "",
+                    quantity: Number(qty) || 1,
+                };
+            }
+            return {
+                product: item ? String(item) : "",
+                quantity: Number(editingLead?.quantity) || 1,
+            };
+        });
+    } else if (editingLead?.products) {
+        const prod = editingLead.products;
+        const prodId =
+            typeof prod === "object" && prod !== null
+                ? (prod.id || prod.productId || prod._id || prod.value)
+                : (editingLead.productId || editingLead.id || prod);
+        productsArrayDefaultVal = [{
+            product: prodId ? String(prodId) : "",
+            quantity: Number(editingLead?.quantity) || 1,
+        }];
+    } else {
+        const firstProdId = productOptions[0]?.value || "";
+        productsArrayDefaultVal = [{
+            product: firstProdId ? String(firstProdId) : "",
+            quantity: 1,
+        }];
+    }
 
     const productsField = {
         name: "products",
-        label: "Select Products",
-        type: "multiselect",
-        options: productOptions,
-        defaultValue: productsDefaultVal,
-        placeholder: "Select Products...",
-        validation: { required: true },
-    };
-
-    const quantityDefaultVal = editingLead?.quantity !== undefined && editingLead?.quantity !== null
-        ? Number(editingLead.quantity)
-        : 1;
-
-    const quantityField = {
-        name: "quantity",
-        label: "Quantity",
-        type: "number",
-        defaultValue: quantityDefaultVal,
-        placeholder: "e.g. 1",
+        label: "Product Specifications & Quantity",
+        type: "bulk-inputs",
+        firstInputName: "product",
+        firstInputLabel: "Product",
+        firstInputType: "select",
+        firstInputOptions: productOptions,
+        firstInputPlaceholder: "Select Product",
+        secondInputName: "quantity",
+        secondInputLabel: "Quantity",
+        secondInputType: "number",
+        secondInputMin: 1,
+        secondInputPlaceholder: "Quantity",
+        addText: "Add Product",
+        defaultValue: productsArrayDefaultVal,
+        value: editingLead ? productsArrayDefaultVal : undefined,
         validation: { required: true },
     };
 
@@ -398,7 +442,6 @@ export const getLeadFormFields = ({
             categoryField,
             vendorField,
             productsField,
-            quantityField,
         ];
     } else {
         fields = [
@@ -900,9 +943,32 @@ export const getSeoFormFields = ({
     vendorOptions = [],
     userRole,
 } = {}) => {
-    let breadcrumbsDefaultJson = "";
-    if (editingSeo?.breadcrumbs && editingSeo.breadcrumbs.length) {
-        breadcrumbsDefaultJson = JSON.stringify(editingSeo.breadcrumbs, null, 2);
+    let breadcrumbsDefault = [{ label: "Home", path: "/" }];
+    if (editingSeo?.breadcrumbs) {
+        if (Array.isArray(editingSeo.breadcrumbs) && editingSeo.breadcrumbs.length) {
+            breadcrumbsDefault = editingSeo.breadcrumbs.map((b) => {
+                if (typeof b === "string") {
+                    const idx = b.indexOf(":");
+                    return idx !== -1
+                        ? { label: b.slice(0, idx).trim(), path: b.slice(idx + 1).trim() }
+                        : { label: b.trim(), path: "/" };
+                }
+                return {
+                    label: b?.label || b?.name || "",
+                    path: b?.path || b?.value || "",
+                };
+            });
+        } else if (typeof editingSeo.breadcrumbs === "string") {
+            try {
+                const parsed = JSON.parse(editingSeo.breadcrumbs);
+                if (Array.isArray(parsed) && parsed.length) {
+                    breadcrumbsDefault = parsed.map((b) => ({
+                        label: b?.label || b?.name || "",
+                        path: b?.path || b?.value || "",
+                    }));
+                }
+            } catch {}
+        }
     }
     const statusField = getPublishedStatusField(editingSeo, userRole);
     const vendorField = getVendorSelectField(editingSeo, userRole, vendorOptions);
@@ -965,31 +1031,36 @@ export const getSeoFormFields = ({
             defaultValue: editingSeo ? (editingSeo.description || "") : "",
             placeholder: "Provide concise on-page search engine description with high-converting keywords...",
             validation: { required: true },
-            style: { width: '95%' }
-        },
-        {
-            name: "breadcrumbs",
-            label: "Breadcrumbs Trail (JSON array format)",
-            type: "textarea",
-            defaultValue:
-                breadcrumbsDefaultJson ||
-                '[\n  { "label": "Home", "path": "/" }\n]',
-            placeholder: '[{ "label": "Home", "path": "/" }]',
-            style: { width: '95%' }
+            style: { width: "100%", minHeight: "90px" },
         },
         {
             name: "keywords",
             label: "Target Keywords (Comma Separated)",
-            type: "text",
+            type: "textarea",
             defaultValue: editingSeo ? (editingSeo.keywords || "") : "",
             placeholder: "e.g. PVC strip curtains, industrial vinyl rolls, polar freezer curtains",
+            style: { width: "100%", minHeight: "90px" },
         },
         {
             name: "image",
-            label: "Social OpenGraph Image URL",
-            type: "text",
-            defaultValue: editingSeo ? (editingSeo.image || "") : "",
-            placeholder: "https://example.com/assets/og-image.jpg",
+            label: "Social OpenGraph Image",
+            type: "dragfile",
+            accept: "image/*",
+            multiple: false,
+            defaultValue: editingSeo?.image
+                ? (Array.isArray(editingSeo.image) ? editingSeo.image : [editingSeo.image])
+                : [],
+        },
+        {
+            name: "breadcrumbs",
+            label: "Breadcrumbs Trail",
+            type: "bulk-inputs",
+            firstInputName: "label",
+            firstInputLabel: "Label",
+            secondInputName: "path",
+            secondInputLabel: "Path",
+            addText: "Add Breadcrumb",
+            defaultValue: breadcrumbsDefault,
         },
         ...(vendorField ? [vendorField] : []),
         ...(statusField ? [statusField] : []),
