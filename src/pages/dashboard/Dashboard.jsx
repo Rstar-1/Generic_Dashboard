@@ -867,17 +867,9 @@ AiModelCardsSection.displayName = "AiModelCardsSection";
    YOUR BUSINESS SECTION (WEBSITE DOMAINS & MANAGEMENT)
    ========================================================================== */
 
-const BUSINESS_SITES = [
-  {
-    id: "ashmitavinyls",
-    domain: "ashmitavinyls.com",
-    url: "https://www.ashmitavinyls.com",
-    category: "Website",
-  }
-];
-
 const YourBusinessSection = React.memo(({ social = {}, isLoggedIn = false, onManageProfile }) => {
   const businessItems = useMemo(() => {
+    if (!isLoggedIn) return [];
     const items = [];
     const website = String(social?.website || "").trim();
     const gst = String(social?.gst || "").trim();
@@ -901,9 +893,6 @@ const YourBusinessSection = React.memo(({ social = {}, isLoggedIn = false, onMan
       });
     }
 
-    if (items.length === 0 && !isLoggedIn) {
-      return BUSINESS_SITES.map((s) => ({ ...s, icon: "Globe" }));
-    }
     return items;
   }, [social, isLoggedIn]);
 
@@ -950,13 +939,17 @@ const YourBusinessSection = React.memo(({ social = {}, isLoggedIn = false, onMan
               </div>
             );
           })
-        ) : (
+        ) : isLoggedIn ? (
           <div
             onClick={onManageProfile}
             className="py-12 px-8 bordh text-gray mini-text cursor-pointer hover:bg-forth transition-all"
           >
             No business details added yet. Click to update in Profile.
           </div>
+        ) : (
+          <p className="py-40 px-8 bordh text-gray mini-text text-center">
+            No business details available. Please login to view.
+          </p>
         )}
       </div>
     </div>
@@ -969,44 +962,10 @@ YourBusinessSection.displayName = "YourBusinessSection";
    Social SECTION (WEBSITE DOMAINS & MANAGEMENT)
    ========================================================================== */
 
-const SOCIAL_SITES = [
-  {
-    id: "instagram",
-    icon: "Instagram",
-    domain: "ashmitaenterprises.co.in",
-    bgClass: "bg-insta",
-    category: "Instagram",
-    url: import.meta.env.VITE_SOCIAL_INSTAGRAM || "https://instagram.com/pvc_strip_curtain_imported?xtok=MW5reWJ6YmEyYXprNw%3D%3D",
-  },
-  {
-    id: "facebook",
-    icon: "Facebook",
-    domain: "ashmitaenterprises.co.in",
-    bgClass: "bg-info",
-    category: "Facebook",
-    url: import.meta.env.VITE_SOCIAL_FACEBOOK || "https://www.facebook.com/share/p/19dg9izjJb/",
-  },
-  {
-    id: "youtube",
-    icon: "YouTube",
-    domain: "ashmitaenterprises.co.in",
-    bgClass: "bg-danger",
-    category: "Youtube",
-    url: import.meta.env.VITE_SOCIAL_YOUTUBE || "https://youtube.com/@ashmita.enterprises?si=6z-X5-JAhbEv5qxE",
-  },
-  {
-    id: "whatsapp",
-    icon: "WhatsApp",
-    domain: "ashmitaenterprises.co.in",
-    bgClass: "bg-success",
-    category: "WhatsApp",
-    url: import.meta.env.VITE_SOCIAL_WHATSAPP || "https://wa.me/918422969523",
-  },
-];
-
 const SocialSection = React.memo(({ social = {}, isLoggedIn = false, onManageProfile }) => {
   const socialItems = useMemo(() => {
-    const active = SOCIAL_HANDLES_CONFIG.reduce((acc, { key, label, icon, bgClass, getHref }) => {
+    if (!isLoggedIn) return [];
+    return SOCIAL_HANDLES_CONFIG.reduce((acc, { key, label, icon, bgClass, getHref }) => {
       const val = String(social?.[key] || "").trim();
       if (val) {
         acc.push({
@@ -1020,11 +979,6 @@ const SocialSection = React.memo(({ social = {}, isLoggedIn = false, onManagePro
       }
       return acc;
     }, []);
-
-    if (active.length === 0 && !isLoggedIn) {
-      return SOCIAL_SITES;
-    }
-    return active;
   }, [social, isLoggedIn]);
 
   return (
@@ -1060,13 +1014,17 @@ const SocialSection = React.memo(({ social = {}, isLoggedIn = false, onManagePro
               </div>
             </a>
           ))
-        ) : (
+        ) : isLoggedIn ? (
           <div
             onClick={onManageProfile}
             className="py-12 px-8 bordh text-gray mini-text cursor-pointer hover:bg-forth transition-all"
           >
             No social handles added yet. Click to update in Profile.
           </div>
+        ) : (
+          <p className="py-40 px-8 bordh text-gray mini-text text-center">
+            No social handles available. Please login to view.
+          </p>
         )}
       </div>
     </div>
@@ -1199,8 +1157,8 @@ const Dashboard = () => {
   }, [isLoggedIn, currentUser?._id, currentUser?.id]);
 
   const parsedSocial = useMemo(
-    () => parseSocialArray(fetchedSocial ?? currentUser?.social),
-    [fetchedSocial, currentUser?.social]
+    () => (isLoggedIn ? parseSocialArray(fetchedSocial ?? currentUser?.social) : parseSocialArray(null)),
+    [isLoggedIn, fetchedSocial, currentUser?.social]
   );
 
   const handleManageProfile = useCallback(() => {
