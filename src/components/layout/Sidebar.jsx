@@ -104,7 +104,7 @@ const SidebarHeader = React.memo(({ isCollapsed, displayRole, onToggle }) => (
         title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
       >
         <p className="text-white font-400 headpara-text">
-          A
+          K
         </p>
       </div>
 
@@ -125,7 +125,7 @@ const SidebarHeader = React.memo(({ isCollapsed, displayRole, onToggle }) => (
           className="headmini-text text-secondary font-600 uppercase"
           style={{ margin: 0, whiteSpace: "nowrap" }}
         >
-          Ashmita Vinyls
+          KAIOM
         </h3>
         <p className="mini-text text-gray capitalize" style={{ margin: 0, whiteSpace: "nowrap" }}>
           {displayRole}
@@ -408,7 +408,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, user: userProp }) => {
           setCurrentUser((prev) => ({ ...(prev || {}), ...payload }));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       isMounted = false;
     };

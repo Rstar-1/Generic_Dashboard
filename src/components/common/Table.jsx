@@ -960,7 +960,7 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
         <Modal
             isOpen={isOpen}
             onClose={onClose}
-            title={`Info: ${mainTitle}`}
+            title='INFORMATION'
             size="md"
             type="sidebar"
             placement="right"
@@ -977,30 +977,25 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
                             <Image
                                 src={resolvedHeroImg}
                                 alt={mainTitle}
-                                className="rounded-8 object-cover bg-white"
+                                className="rounded-5 object-cover bg-white"
                                 style={{ width: "64px", height: "64px", border: "1px solid #e2e8f0", flexShrink: 0 }}
                             />
                         ) : (
                             <div
-                                className="rounded-8 flex items-center justify-center text-white font-600 font-18"
-                                style={{
-                                    width: "64px",
-                                    height: "64px",
-                                    backgroundColor: getDeterministicColor(String(mainTitle || itemCode)),
-                                    flexShrink: 0,
-                                }}
+                                style={{ width: "64px", height: "64px", flexShrink: 0 }}
+                                className='flex items-center justify-center bg-primary rounded-5'
                             >
-                                {String(mainTitle || "?").charAt(0).toUpperCase()}
+                                <h4 className='text-white head-text font-500'> {String(mainTitle || "?").charAt(0).toUpperCase()}</h4>
                             </div>
                         )}
                         <div>
                             <div className="flex items-center gap-8 flex-wrap">
-                                <h3 className="font-600 font-16 text-dark" style={{ margin: 0 }}>
+                                <h3 className="font-600 mid-text text-dark">
                                     {mainTitle}
                                 </h3>
                                 {itemCode && (
                                     <span
-                                        className="font-mono mini-text px-6 py-2 rounded-4 font-600"
+                                        className="mini-text px-6 py-2 rounded-4 font-600"
                                         style={{ backgroundColor: "#eff6ff", color: "#2563eb" }}
                                     >
                                         {itemCode}
@@ -1071,9 +1066,9 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
 
                     {hasPrice && (
                         <div className="text-right" style={{ flexShrink: 0 }}>
-                            <div className="font-700 font-18 text-primary" style={{ color: "#2563eb" }}>
+                            <h3 className="font-500 mid-text text-primary">
                                 {priceFormatted}
-                            </div>
+                            </h3>
                             <div className="mini-text text-gray mt-2">
                                 {hasStock ? `Stock: ${stockVal}` : (row.currency || "INR")}
                             </div>
@@ -1083,7 +1078,7 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
 
                 {/* 2. CREATOR & AUDIT TIMESTAMPS */}
                 <div
-                    className="p-12 rounded-8 flex items-center justify-between gap-12 flex-wrap"
+                    className="p-12 rounded-5 flex items-center justify-between gap-12 flex-wrap"
                     style={{ background: "#ffffff", border: "1px solid #e2e8f0" }}
                 >
                     <div className="flex items-center gap-10">
@@ -1107,33 +1102,33 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
                             </div>
                         )}
                         <div>
-                            <div className="mini-text text-gray font-400">Created By</div>
-                            <div className="small-text font-600 text-dark">
+                            <p className="mini-text text-gray font-400">Created By</p>
+                            <p className="small-text font-600 text-dark">
                                 {creatorName}
                                 {creatorMobile ? (
                                     <span className="font-400 text-gray ml-6 font-mono" style={{ fontSize: "11px" }}>
                                         ({creatorMobile})
                                     </span>
                                 ) : null}
-                            </div>
+                            </p>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-16 text-right">
+                    <div className="flex items-center gap-12">
                         {row.createdAt && (
                             <div>
-                                <div className="mini-text text-gray">Created Date</div>
-                                <div className="mini-text font-600 text-dark font-mono">
+                                <p className="mini-text text-gray font-400">Created Date</p>
+                                <p className="mini-text font-600 text-dark">
                                     {formatDate(row.createdAt, "datetime-long")}
-                                </div>
+                                </p>
                             </div>
                         )}
                         {row.updatedAt && (
                             <div>
-                                <div className="mini-text text-gray">Last Updated</div>
-                                <div className="mini-text font-600 text-dark font-mono">
+                                <p className="mini-text text-gray font-400">Last Updated</p>
+                                <p className="mini-text font-600 text-dark">
                                     {formatDate(row.updatedAt, "datetime-long")}
-                                </div>
+                                </p>
                             </div>
                         )}
                     </div>
@@ -1141,28 +1136,28 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
 
                 {/* 3. DESCRIPTIONS / TEXT CONTENT */}
                 {(row.shortDesc || row.description || row.quote || row.comment) && (
-                    <div className="flex flex-col gap-10" style={{ border: "1px solid #e2e8f0", borderRadius: "8px", padding: "12px", background: "#fff" }}>
-                        <div className="font-600 text-dark font-13" style={{ borderBottom: "1px solid #f1f5f9", paddingBottom: "6px" }}>
+                    <div className="grid-cols-1 gap-10" style={{ border: "1px solid #e2e8f0", borderRadius: "8px", padding: "12px", background: "#fff" }}>
+                        <h4 className="font-600 text-dark mid-text">
                             Description & Content
-                        </div>
+                        </h4>
                         {row.shortDesc && (
-                            <div className="p-8 rounded-6 font-12" style={{ background: "#f8fafc", color: "#334155", borderLeft: "3px solid #3b82f6" }}>
+                            <p className="p-8 small-text" style={{ background: "#f8fafc", color: "#334155", borderLeft: "3px solid #3b82f6" }}>
                                 <span className="font-600 text-dark">Summary: </span>
                                 {row.shortDesc}
-                            </div>
+                            </p>
                         )}
                         {row.description && (
-                            <div className="font-12 text-secondary" style={{ lineHeight: "1.6", whiteSpace: "pre-line" }}>
+                            <p className="small-text text-secondary" style={{ lineHeight: "1.6", whiteSpace: "pre-line" }}>
                                 {row.description}
-                            </div>
+                            </p>
                         )}
                         {row.quote && (
-                            <blockquote className="p-8 font-12 italic text-gray" style={{ borderLeft: "3px solid #94a3b8", background: "#f8fafc", margin: 0 }}>
+                            <blockquote className="p-8 small-text text-gray" style={{ borderLeft: "3px solid #94a3b8", background: "#f8fafc", margin: 0 }}>
                                 "{row.quote}"
                             </blockquote>
                         )}
                         {row.comment && (
-                            <div className="p-8 rounded-6 font-12" style={{ background: "#fefce8", border: "1px solid #fef08a", color: "#854d0e" }}>
+                            <p className="p-8 rounded-6 small-text" style={{ background: "#fefce8", border: "1px solid #fef08a", color: "#854d0e" }}>
                                 <span className="font-600">Comment: </span>
                                 {row.comment}
                                 {row.rating && (
@@ -1170,7 +1165,7 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
                                         ({"★".repeat(Math.min(5, Math.max(1, Math.round(Number(row.rating)))))} {row.rating}/5)
                                     </span>
                                 )}
-                            </div>
+                            </p>
                         )}
                     </div>
                 )}
@@ -1178,9 +1173,9 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
                 {/* 4. GALLERY IMAGES PREVIEW */}
                 {Array.isArray(row.images) && row.images.length > 0 && (
                     <div style={{ border: "1px solid #e2e8f0", borderRadius: "8px", padding: "12px", background: "#fff" }}>
-                        <div className="font-600 text-dark font-13 mb-8">
+                        <h4 className="font-600 text-dark mid-text mb-8">
                             Gallery Images ({row.images.length})
-                        </div>
+                        </h4>
                         <div className="flex items-center gap-10 flex-wrap">
                             {row.images.map((imgItem, idx) => {
                                 const resolved = resolveImagePath(imgItem);
@@ -1190,7 +1185,7 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
                                         <Image
                                             src={resolved}
                                             alt={`Gallery ${idx + 1}`}
-                                            className="rounded-6 object-cover"
+                                            className="rounded-5 object-cover"
                                             style={{ width: "80px", height: "80px", border: "1px solid #e2e8f0" }}
                                         />
                                         <span
@@ -1216,18 +1211,18 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
                 {/* 5. SPECIFICATIONS / ATTRIBUTES */}
                 {Array.isArray(row.specifications) && row.specifications.length > 0 && (
                     <div style={{ border: "1px solid #e2e8f0", borderRadius: "8px", padding: "12px", background: "#fff" }}>
-                        <div className="font-600 text-dark font-13 mb-8">
+                        <h4 className="font-600 text-dark mid-text mb-8">
                             Product Specifications
-                        </div>
+                        </h4>
                         <div className="grid-cols-2 gap-8" style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
                             {row.specifications.map((spec, sIdx) => (
                                 <div
                                     key={sIdx}
-                                    className="p-8 rounded-6 flex justify-between gap-8 mini-text"
+                                    className="p-8 rounded-5 mini-text"
                                     style={{ background: "#f8fafc", border: "1px solid #f1f5f9" }}
                                 >
-                                    <span className="font-500 text-gray">{spec.name}:</span>
-                                    <span className="font-600 text-dark">{spec.value}</span>
+                                    <p className="font-500 mini-text text-gray">{spec.name}:</p>
+                                    <p className="font-600 mini-text mt-1 text-dark">{spec.value}</p>
                                 </div>
                             ))}
                         </div>
@@ -1237,14 +1232,14 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
                 {/* 6. PERMISSIONS & PAGES (FOR ROLES) */}
                 {Array.isArray(row.permissions) && row.permissions.length > 0 && (
                     <div style={{ border: "1px solid #e2e8f0", borderRadius: "8px", padding: "12px", background: "#fff" }}>
-                        <div className="font-600 text-dark font-13 mb-8">
+                        <h4 className="font-600 text-dark mid-text mb-8">
                             Assigned Permissions ({row.permissions.length})
-                        </div>
+                        </h4>
                         <div className="flex flex-wrap gap-6">
                             {row.permissions.map((p, pIdx) => (
                                 <span
                                     key={pIdx}
-                                    className="px-8 py-3 rounded-4 font-mono mini-text font-500"
+                                    className="px-8 py-3 rounded-5 mini-text font-500"
                                     style={{ background: "#f1f5f9", color: "#334155", border: "1px solid #e2e8f0" }}
                                 >
                                     {p}
@@ -1298,11 +1293,10 @@ const TableInfoModal = React.memo(({ isOpen, onClose, row, columns = [], title =
                             return (
                                 <div
                                     key={cIdx}
-                                    className="grid-cols-2 items-center justify-between p-8 rounded-5"
-                                    style={{ background: cIdx % 2 === 0 ? "#f8fafc" : "#ffffff" }}
+                                    className="grid-cols-2 items-center bg-forth p-12 rounded-5"
                                 >
-                                    <p className="font-400 small-text text-gray">{c.header}:</p>
-                                    <p className="font-500 small-text text-dark line-clamp1 text-right" title={displayVal}>
+                                    <p className="font-400 mini-text text-gray">{c.header}:</p>
+                                    <p className="font-500 mini-text text-dark line-clamp1 text-right" title={displayVal}>
                                         {displayVal}
                                     </p>
                                 </div>

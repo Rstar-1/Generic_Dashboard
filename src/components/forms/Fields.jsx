@@ -1,7 +1,6 @@
 import React from "react";
 
 import Icon from "./../common/Icon";
-import Image from "./../common/Image";
 import Button from "./../common/Button";
 import { resolveImagePath } from "../../utils/imageResolver";
 import {
@@ -396,9 +395,18 @@ const BulkImageField = React.memo(
     accept = "image/*",
     className = "",
   }) => {
+    const [failedImages, setFailedImages] = React.useState({});
+
     const rawImages = React.useMemo(() => {
-      if (Array.isArray(value)) return value;
-      return value ? [value] : [];
+      const list = Array.isArray(value) ? value : (value ? [value] : []);
+      return list.filter((item) => {
+        if (!item) return false;
+        if (typeof item === "string") {
+          const clean = item.trim();
+          return Boolean(clean && clean !== "null" && clean !== "undefined" && clean !== "[object Object]");
+        }
+        return true;
+      });
     }, [value]);
 
     const getPreviewSrc = (item) => {
@@ -432,9 +440,15 @@ const BulkImageField = React.memo(
         const valid = newItems.filter(Boolean);
         onChange?.([...rawImages, ...valid].slice(0, max));
       });
+      e.target.value = "";
     };
 
     const handleImageDelete = (idx) => {
+      setFailedImages((prev) => {
+        const next = { ...prev };
+        delete next[idx];
+        return next;
+      });
       onChange?.(rawImages.filter((_, i) => i !== idx));
     };
 
@@ -444,12 +458,27 @@ const BulkImageField = React.memo(
           {rawImages.map((item, idx) => {
             const src = getPreviewSrc(item);
             if (!src) return null;
+            const hasFailed = Boolean(failedImages[src]);
             return (
               <div
-                key={idx}
-                className="relative rounded-5 overflow-hidden border-tertiary h-100px w-full bg-white"
+                key={`${idx}-${typeof item === "string" ? item : item?.name || "file"}`}
+                className="relative rounded-5 overflow-hidden border-tertiary h-100px w-full bg-forth flex items-center justify-center"
+                style={{ height: "100px" }}
               >
-                <Image src={src} alt={`Preview ${idx + 1}`} className="w-full h-full object-contain" />
+                {hasFailed ? (
+                  <div className="flex flex-column items-center justify-center text-gray mini-text gap-4 p-6 text-center">
+                    <Icon name="Image" width="18" height="18" stroke="currentColor" />
+                    <span style={{ fontSize: "10px" }}>Preview unavailable</span>
+                  </div>
+                ) : (
+                  <img
+                    src={src}
+                    alt={`Preview ${idx + 1}`}
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedImages((prev) => ({ ...prev, [src]: true }))}
+                    style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -1564,13 +1593,22 @@ const Fields = React.memo(
                   if (e.target.files?.length) {
                     const filesArr = [...e.target.files];
                     onChange?.(isMultiple ? filesArr : filesArr.slice(0, 1));
+                    e.target.value = "";
                   }
                 }}
                 style={{ display: "none" }}
                 aria-label={label || "Drag and drop file upload"}
               />
               {(() => {
-                const filesList = Array.isArray(value) ? value : (value ? [value] : []);
+                const rawList = Array.isArray(value) ? value : (value ? [value] : []);
+                const filesList = rawList.filter((f) => {
+                  if (!f) return false;
+                  if (typeof f === "string") {
+                    const s = f.trim();
+                    return Boolean(s && s !== "null" && s !== "undefined");
+                  }
+                  return true;
+                });
                 if (!filesList.length) return null;
                 return (
                   <div
@@ -1579,7 +1617,7 @@ const Fields = React.memo(
                     style={{ marginTop: "16px", textAlign: "left", pointerEvents: "auto" }}
                   >
                     <div className="font-600" style={{ fontSize: "12px", color: "#4b5563" }}>
-                      Selected Files ({filesList.length})
+                      {isMultiple ? `Selected Files (${filesList.length})` : "Cover Image"}
                     </div>
                     {filesList.map((file, index) => {
                       const isFileObj = file instanceof File || (typeof Blob !== "undefined" && file instanceof Blob);
@@ -1593,7 +1631,7 @@ const Fields = React.memo(
                       const displayName = isFileObj
                         ? (file.name || "Uploaded file")
                         : isStr
-                          ? (file.startsWith("data:") ? "Cover Image" : file.split("/").pop() || "Image")
+                          ? (file.startsWith("data:") ? "Cover Image" : file.split("/").pop()?.split("?")[0] || "Cover Image")
                           : "Selected File";
 
                       return (
@@ -1606,8 +1644,12 @@ const Fields = React.memo(
                             {previewUrl ? (
                               <img
                                 src={previewUrl}
-                                alt="preview"
-                                style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }}
+                                alt="Cover preview"
+                                referrerPolicy="no-referrer"
+                                style={{ width: "36px", height: "36px", borderRadius: "5px", objectFit: "cover", flexShrink: 0 }}
+                                onError={(e) => {
+                                  e.currentTarget.style.display = "none";
+                                }}
                               />
                             ) : (
                               <Icon name="File" width="16" height="16" stroke="currentColor" style={{ color: "#6b7280", flexShrink: 0 }} />
@@ -1626,7 +1668,8 @@ const Fields = React.memo(
                             onClick={() => {
                               const newFiles = [...filesList];
                               newFiles.splice(index, 1);
-                              onChange?.(newFiles);
+                              if (fileInputRef.current) fileInputRef.current.value = "";
+                              onChange?.(isMultiple ? newFiles : (newFiles.length ? newFiles : ""));
                             }}
                             className="flex items-center justify-center cursor-pointer border-0"
                             style={{ background: "none", color: "#9ca3af", padding: "4px", borderRadius: "4px" }}
@@ -1640,44 +1683,6 @@ const Fields = React.memo(
                   </div>
                 );
               })()}
-              {value && typeof value === "string" && value.trim() && (
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="flex flex-column gap-8"
-                  style={{ marginTop: "16px", textAlign: "left", pointerEvents: "auto" }}
-                >
-                  <div className="font-600" style={{ fontSize: "12px", color: "#4b5563" }}>
-                    Current Image
-                  </div>
-                  <div
-                    className="flex items-center justify-between bg-white mini-text"
-                    style={{ border: "1px solid #e5e7eb", borderRadius: "8px", padding: "8px 12px", color: "#1f2937" }}
-                  >
-                    <div className="flex items-center gap-8" style={{ overflow: "hidden" }}>
-                      <img
-                        src={resolveImagePath(value)}
-                        alt="Current"
-                        style={{ width: "32px", height: "32px", borderRadius: "4px", objectFit: "cover" }}
-                        onError={(e) => {
-                          e.currentTarget.style.display = "none";
-                        }}
-                      />
-                      <span style={{ textOverflow: "ellipsis", overflow: "hidden", whiteSpace: "nowrap" }}>
-                        {value.startsWith("data:") ? "Cover Image (Base64)" : (value.length > 35 ? value.substring(0, 35) + "..." : value)}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onChange?.("")}
-                      className="flex items-center justify-center cursor-pointer border-0"
-                      style={{ background: "none", color: "#9ca3af", padding: "4px", borderRadius: "4px" }}
-                      title="Remove image"
-                    >
-                      <Icon name="Close" width="14" height="14" stroke="currentColor" />
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           );
         }

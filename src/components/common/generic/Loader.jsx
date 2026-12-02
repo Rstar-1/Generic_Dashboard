@@ -28,7 +28,7 @@ const Loader = React.memo(({ isFading = false }) => {
             width: "4rem",
             height: "4rem",
             border: "2px solid rgba(255, 107, 0, 0.15)",
-            borderTop: "2px solid var(--primary, #cc5b2b)",
+            borderTop: "2px solid var(--warning)",
             borderRadius: "50%",
             animation: "spin 0.85s linear infinite",
           }}
@@ -40,12 +40,12 @@ const Loader = React.memo(({ isFading = false }) => {
             left: "50%",
             transform: "translate(-50%, -50%)",
             fontSize: "10px",
-            fontWeight: "900",
-            color: "var(--primary, #cc5b2b)",
+            fontWeight: "400",
+            color: "var(--white)",
             letterSpacing: "0.2em",
           }}
         >
-          ASH
+          KAI
         </div>
       </div>
       <p
@@ -57,7 +57,7 @@ const Loader = React.memo(({ isFading = false }) => {
           letterSpacing: "0.3em",
         }}
       >
-        VINYLS
+        KAIOM
       </p>
     </div>
   );

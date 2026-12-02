@@ -1011,11 +1011,9 @@ const MainLayout = React.memo(({
     const [seoTypeFilter, setSeoTypeFilter] = React.useState("all");
     const [leadSeverityFilter, setLeadSeverityFilter] = React.useState("all");
 
-    // Review modal & SEO audit modal states
+    // Review modal states
     const [isReviewModalOpen, setIsReviewModalOpen] = React.useState(false);
     const [reviewTargetItem, setReviewTargetItem] = React.useState(null);
-    const [isViewModalOpen, setIsViewModalOpen] = React.useState(false);
-    const [viewingSeo, setViewingSeo] = React.useState(null);
 
     // Dynamic role pages & permissions linking state for modal
     const [roleSelectedPages, setRoleSelectedPages] = React.useState(null);
@@ -1783,13 +1781,8 @@ const MainLayout = React.memo(({
     }, [entityName, isModalOpen, editingItem, activeTab, isPrivilegedUser, currentUser]);
 
     const handleView = React.useCallback((row) => {
-        if (entityName === "SEO") {
-            setViewingSeo(row);
-            setIsViewModalOpen(true);
-            return;
-        }
         if (onView) onView(row);
-    }, [entityName, onView]);
+    }, [onView]);
 
     // Delete single item (with auto unwrap and permanent trash deletion)
     const handleDelete = React.useCallback(async (row) => {
@@ -2915,7 +2908,7 @@ const MainLayout = React.memo(({
                                     onView={handleView}
                                     onEdit={isReviewsTab ? undefined : handleEdit}
                                     onDelete={isReviewsTab ? handleDeleteReview : handleDelete}
-                                    viewTitle={viewTitle || (entityName === "SEO" ? "Preview Search Snippet & Social OG" : `View ${entityName} Details`)}
+                                    viewTitle={viewTitle || `View ${entityName} Details`}
                                     editTitle={editTitle || `Edit ${entityName}`}
                                     deleteTitle={
                                         deleteTitle ||
@@ -3026,95 +3019,6 @@ const MainLayout = React.memo(({
                                     submitText="Publish Review"
                                     col="1"
                                 />
-                            </Modal>
-                        )}
-
-                        {/* Generic Live SEO Audit & SERP Preview Modal */}
-                        {entityName === "SEO" && viewingSeo && (
-                            <Modal
-                                isOpen={isViewModalOpen}
-                                onClose={() => {
-                                    setIsViewModalOpen(false);
-                                    setViewingSeo(null);
-                                }}
-                                title={`Live SEO Audit & SERP Preview: ${viewingSeo.pageName || viewingSeo.name}`}
-                                size="md"
-                                placement="center"
-                                footer={null}
-                            >
-                                <div className="p-10">
-                                    <div className="p-14 bg-forth rounded-8 border border-ec flex items-center justify-between">
-                                        <div>
-                                            <h4 className="font-600 font-16 text-dark">{viewingSeo.pageName || viewingSeo.name}</h4>
-                                            <p className="font-mono text-gray font-12 mt-2">{viewingSeo.canonical || viewingSeo.path}</p>
-                                        </div>
-                                        <div className="text-right">
-                                            <span className="inline-block px-10 py-4 bg-light-primary text-primary font-700 rounded-6 font-14">
-                                                {viewingSeo.seoScore || "92 / 100"}
-                                            </span>
-                                            <div className="font-11 text-gray mt-2">SEO Health Score</div>
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <h5 className="font-600 font-14 text-dark mb-8 flex items-center gap-6">
-                                            <Icon name="Search" width="14" height="14" />
-                                            Google SERP Search Snippet Preview
-                                        </h5>
-                                        <div className="p-14 bg-white rounded-8 border border-ec shadow-sm font-sans">
-                                            <div className="flex items-center gap-6 text-gray font-12 mb-4">
-                                                <span className="w-18 h-18 rounded-full bg-light-primary flex items-center justify-center font-bold font-10 text-primary">
-                                                    AV
-                                                </span>
-                                                <span className="text-secondary font-500">ashmitavinyls.com</span>
-                                                <span className="text-gray">&rsaquo;</span>
-                                                <span className="text-gray truncate">{viewingSeo.path}</span>
-                                            </div>
-                                            <h3 className="font-500 font-16 text-primary hover:underline cursor-pointer mb-6 leading-tight">
-                                                {viewingSeo.title || `${viewingSeo.pageName} | Ashmita Vinyls`}
-                                            </h3>
-                                            <p className="font-13 text-secondary leading-snug line-clamp2 m-0">
-                                                {viewingSeo.description || "Explore industrial PVC vinyl products, strip curtains, and accessories from Ashmita Vinyls across India."}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <h5 className="font-600 font-14 text-dark mb-8 flex items-center gap-6">
-                                            <Icon name="Share2" width="14" height="14" />
-                                            Social OpenGraph Card Preview
-                                        </h5>
-                                        <div className="rounded-8 border border-ec overflow-hidden bg-white shadow-sm">
-                                            {viewingSeo.image ? (
-                                                <img
-                                                    src={viewingSeo.image}
-                                                    alt={viewingSeo.title || "OpenGraph Preview"}
-                                                    className="w-full h-160 object-cover bg-forth border-b border-ec"
-                                                    referrerPolicy="no-referrer"
-                                                    crossOrigin="anonymous"
-                                                    onError={(e) => {
-                                                        e.currentTarget.style.display = "none";
-                                                    }}
-                                                />
-                                            ) : (
-                                                <div className="w-full h-100 flex items-center justify-center bg-forth text-gray font-12">
-                                                    No OpenGraph Image Configured
-                                                </div>
-                                            )}
-                                            <div className="p-12">
-                                                <span className="text-gray uppercase font-10 font-600 tracking-wider">
-                                                    ASHMITAVINYLS.COM • {String(viewingSeo.type || "WEBSITE").toUpperCase()}
-                                                </span>
-                                                <h5 className="font-600 font-14 text-dark mt-4 line-clamp1">
-                                                    {viewingSeo.title || viewingSeo.pageName}
-                                                </h5>
-                                                <p className="font-12 text-secondary mt-4 line-clamp2 m-0">
-                                                    {viewingSeo.description || "Social media preview description."}
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
                             </Modal>
                         )}
 
