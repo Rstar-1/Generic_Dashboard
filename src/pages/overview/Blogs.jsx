@@ -24,7 +24,7 @@ const OverviewBlogs = () => {
             itemName="blogs"
             headerTitle="Blogs Overview"
             headerSub="Manage editorial articles, knowledge base insights, and reader comments"
-            headerIcon="FileText"
+            headerIcon="File"
             sidebarData={blogsSidebarData}
             sidebarCounts={counts || { all: total }}
             tabs={TABS.blogs || TABS}

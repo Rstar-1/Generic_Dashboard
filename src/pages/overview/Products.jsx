@@ -24,7 +24,7 @@ const OverviewProducts = () => {
             itemName="products"
             headerTitle="Products Overview"
             headerSub="Manage e-commerce inventory, pricing, catalog hierarchy, and customer reviews"
-            headerIcon="Package"
+            headerIcon="Box"
             sidebarData={productsSidebarData}
             sidebarCounts={counts || { all: total }}
             tabs={TABS.products || TABS}

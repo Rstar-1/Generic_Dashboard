@@ -66,8 +66,10 @@ const OverviewSeo = React.lazy(() => import("../pages/overview/Seo"));
 const Leads = React.lazy(() => import("../pages/management/Leads"));
 const Location = React.lazy(() => import("../pages/management/Location"));
 
-// Campaign Page
-const Campaign = React.lazy(() => import("../pages/campaign/Campaign"));
+// Campaign Pages
+const WhatsappCampaign = React.lazy(() => import("../pages/campaign/sections/Whatsapp"));
+const GmailCampaign = React.lazy(() => import("../pages/campaign/sections/Gmail"));
+const SmsCampaign = React.lazy(() => import("../pages/campaign/sections/SMS"));
 
 function AppRoutes() {
   return (
@@ -168,7 +170,7 @@ function AppRoutes() {
             path="campaign/whatsapp"
             element={
               <ProtectedRoute page="Whatsapp Campaign">
-                <Campaign />
+                <WhatsappCampaign />
               </ProtectedRoute>
             }
           />
@@ -176,7 +178,7 @@ function AppRoutes() {
             path="campaign/gmail"
             element={
               <ProtectedRoute page="Gmail Campaign">
-                <Campaign />
+                <GmailCampaign />
               </ProtectedRoute>
             }
           />
@@ -184,7 +186,7 @@ function AppRoutes() {
             path="campaign/sms"
             element={
               <ProtectedRoute page="SMS Campaign">
-                <Campaign />
+                <SmsCampaign />
               </ProtectedRoute>
             }
           />
