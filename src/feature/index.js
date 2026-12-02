@@ -15,6 +15,7 @@ import userReducer from "./userSlice.js";
 import seoReducer from "./seoSlice.js";
 import domainReducer from "./domainSlice.js";
 import leadReducer from "./leadSlice.js";
+import campaignReducer from "./campaignSlice.js";
 
 // Re-export individual reducers
 export {
@@ -29,6 +30,7 @@ export {
   seoReducer,
   domainReducer,
   leadReducer,
+  campaignReducer,
 };
 
 // Slices
@@ -42,6 +44,7 @@ export { userSlice } from "./userSlice.js";
 export { seoSlice } from "./seoSlice.js";
 export { domainSlice } from "./domainSlice.js";
 export { leadSlice, useLeads } from "./leadSlice.js";
+export { campaignSlice, useCampaigns } from "./campaignSlice.js";
 
 // Combined reducer map for Redux store configuration
 export const featureReducers = {
@@ -56,6 +59,7 @@ export const featureReducers = {
   seos: seoReducer,
   domain: domainReducer,
   leads: leadReducer,
+  campaigns: campaignReducer,
 };
 
 // Re-export all actions, thunks, selectors, normalizers, and hooks
@@ -69,6 +73,7 @@ export * from "./userSlice.js";
 export * from "./seoSlice.js";
 export * from "./domainSlice.js";
 export * from "./leadSlice.js";
+export * from "./campaignSlice.js";
 
 // Disambiguate shared exports between authSlice and userSlice
 export { resetPassword, useResetPasswordMutation } from "./authSlice.js";

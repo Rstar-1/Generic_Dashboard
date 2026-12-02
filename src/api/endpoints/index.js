@@ -11,6 +11,7 @@ export * from "./authApi.js";
 export * from "./seoApi.js";
 export * from "./domainApi.js";
 export * from "./leadApi.js";
+export * from "./campaignApi.js";
 
 // Disambiguate shared exports between authApi and userApi
 export { resetPasswordApi, useResetPasswordMutation } from "./authApi.js";

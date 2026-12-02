@@ -791,3 +791,81 @@ export const useCurrentUser = () => {
     setUser: setCurrentUser,
   };
 };
+
+/**
+ * Matches MainLayout vendor & creator scoping for non-admin users.
+ */
+export const isScopedItemVisible = (item, currentUser) => {
+  if (!item) return false;
+  if (!currentUser) return true;
+
+  const currentUserId = String(currentUser._id || currentUser.id || currentUser.userId || "").trim().toLowerCase();
+  const currentUserName = String(currentUser.fullname || currentUser.name || "").trim().toLowerCase();
+  const currentUserEmail = String(currentUser.email || "").trim().toLowerCase();
+  const currentUserMobile = String(currentUser.mobile || currentUser.phone || "").trim();
+
+  const vendor = item.vendorBy || item.VendorBy;
+  const vendorId = String(
+    vendor?._id ||
+    vendor?.id ||
+    vendor?.userId ||
+    (typeof vendor === "string" ? vendor : "")
+  ).trim().toLowerCase();
+  const vendorName = String(vendor?.fullname || vendor?.name || "").trim().toLowerCase();
+  const vendorEmail = String(vendor?.email || "").trim().toLowerCase();
+  const vendorMobile = String(vendor?.mobile || vendor?.phone || "").trim();
+
+  const hasAssignedVendor = Boolean(
+    (vendorId && vendorId !== "[object object]") ||
+    (vendorName && vendorName !== "admin") ||
+    vendorEmail ||
+    vendorMobile
+  );
+
+  const creator = item.createdBy || item.createdby;
+  const creatorId = String(
+    creator?._id ||
+    creator?.id ||
+    creator?.userId ||
+    (typeof creator === "string" ? creator : "")
+  ).trim().toLowerCase();
+
+  if (hasAssignedVendor) {
+    const isAssignedVendor = Boolean(
+      (currentUserId && vendorId && vendorId === currentUserId) ||
+      (currentUserName && vendorName && vendorName === currentUserName) ||
+      (currentUserEmail && vendorEmail && vendorEmail === currentUserEmail) ||
+      (currentUserMobile && vendorMobile && vendorMobile === currentUserMobile)
+    );
+    if (isAssignedVendor) return true;
+    return Boolean(currentUserId && creatorId && creatorId === currentUserId);
+  }
+
+  if (!creator) return true;
+
+  const creatorName = String(creator?.fullname || creator?.name || "").trim().toLowerCase();
+  const creatorEmail = String(creator?.email || "").trim().toLowerCase();
+  const creatorMobile = String(creator?.mobile || creator?.phone || "").trim();
+  const creatorRole = String(
+    creator?.role ||
+    creator?.rolename ||
+    creator?.roleId?.rolename ||
+    creator?.roleId?.name ||
+    ""
+  ).trim().toLowerCase();
+
+  if (currentUserId && creatorId === currentUserId) return true;
+  if (currentUserName && creatorName && creatorName === currentUserName) return true;
+  if (currentUserEmail && creatorEmail && creatorEmail === currentUserEmail) return true;
+  if (currentUserMobile && creatorMobile && creatorMobile === currentUserMobile) return true;
+
+  return (
+    creatorRole === "admin" ||
+    creatorRole === "dev_admin" ||
+    creatorRole === "devadmin" ||
+    creatorRole === "dev admin" ||
+    creatorRole === "administrator" ||
+    creatorRole.includes("admin") ||
+    creatorName === "admin"
+  );
+};
